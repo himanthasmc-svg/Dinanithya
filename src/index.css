@@ -1,0 +1,165 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Noto Serif Kannada', 'Cormorant Garamond', 'Cinzel', Georgia, serif;
+    --font-sans: 'Noto Sans Kannada', 'Noto Sans Devanagari', 'Plus Jakarta Sans', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
+  }
+
+  html,
+  body {
+    font-family: var(--font-sans);
+    overflow-x: hidden;
+    max-width: 100%;
+  }
+
+  h1, h2, h3, .font-serif-sacred {
+    font-family: var(--font-display);
+  }
+}
+
+.stanza-card-wrap {
+  container-type: inline-size;
+}
+
+.mantra-verse-text {
+  line-height: 1.9;
+  letter-spacing: 0em;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+
+.verse-scale-normal {
+  font-size: clamp(0.94rem, 0.88rem + 0.35cqi, 1.08rem);
+}
+
+.verse-scale-large {
+  font-size: clamp(1rem, 0.92rem + 0.48cqi, 1.18rem);
+}
+
+.verse-scale-xlarge {
+  font-size: clamp(1.08rem, 0.98rem + 0.6cqi, 1.32rem);
+}
+
+.verse-scale-singleline {
+  font-size: clamp(0.94rem, 1.8cqi, 1.12rem);
+}
+
+/* Custom subtle scrollbars for mantra tabs */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes mantraRevealFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes gayatriOrbitSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes gayatriSunPulse {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes bijaGlowPulse {
+  0%, 100% {
+    opacity: 0.68;
+    filter: drop-shadow(0 0 4px rgba(251, 191, 36, 0.35));
+  }
+  50% {
+    opacity: 1;
+    filter: drop-shadow(0 0 11px rgba(251, 191, 36, 0.85));
+  }
+}
+
+@keyframes riverFlowDash {
+  from {
+    stroke-dashoffset: 36;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes ringBreathPulse {
+  0%, 100% {
+    opacity: 0.4;
+    transform: scale(0.985);
+  }
+  50% {
+    opacity: 0.92;
+    transform: scale(1.025);
+  }
+}
+
+.animate-mantra-reveal {
+  animation: mantraRevealFadeIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-gayatri-orbit {
+  transform-box: view-box;
+  transform-origin: center;
+  animation: gayatriOrbitSlow 16s linear infinite;
+}
+
+.animate-gayatri-sun {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: gayatriSunPulse 3.2s ease-in-out infinite;
+}
+
+.animate-bija-glow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: bijaGlowPulse 2.6s ease-in-out infinite;
+}
+
+.animate-river-flow {
+  stroke-dasharray: 6 6;
+  animation: riverFlowDash 1.8s linear infinite;
+}
+
+.animate-ring-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ringBreathPulse 3.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-mantra-reveal,
+  .animate-gayatri-orbit,
+  .animate-gayatri-sun,
+  .animate-bija-glow,
+  .animate-river-flow,
+  .animate-ring-pulse {
+    animation: none;
+  }
+}
+
+

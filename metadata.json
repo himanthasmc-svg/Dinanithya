@@ -1,0 +1,6 @@
+{
+  "name": "Nitya Pathana — Daily Sacred Mantra & Pooja Vidhi",
+  "description": "Interactive multilingual daily mantra chanting portal (ನಿತ್ಯ ಪಠಣ) with realistic deity sanctum portraits, Kannada-first multi-language scripts, collapsible meanings, devotional audio player, AI mantra translator, and HCMM code vault.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
