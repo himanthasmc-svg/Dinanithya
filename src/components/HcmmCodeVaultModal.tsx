@@ -15,6 +15,7 @@ import {
   Loader2,
   FolderOpen,
   Languages,
+  Globe,
 } from "lucide-react";
 import {
   MantraItem,
@@ -26,7 +27,15 @@ import {
 import { transliterateFromKannada } from "../utils/indicTransliterator";
 import { STANDALONE_TAILWIND_CSS } from "../data/standaloneCss";
 import { YOGINI_64_STANZA_VISUALS } from "../data/yogini64Data";
+import { ASHTADASHA_18_VISUALS } from "../data/ashtadashaShaktipeethaData";
+import { SHANMUKHA_STANZA_VISUALS } from "../data/shanmukhaStotrasData";
 import { HIMANTH_LOGO_DATA_URI } from "../data/himanthLogoBase64";
+import {
+  EXTERNAL_MAIN_NAV_LINKS,
+  MAIN_CATEGORY_TABS,
+  type MantraOverridesMap,
+  type TabAssignmentsMap,
+} from "../data/navigationTabs";
 
 import {
   NAVADURGA_NINE_BASE64,
@@ -91,6 +100,7 @@ import {
   SHANI_KAVACHA_BODY_PORTRAITS_B64,
   SHIVA_MANASA_PORTRAITS_B64,
   SHIVASHTAKAM_PORTRAITS_B64,
+  BILVA_SHIVALINGA_CAROUSEL_B64,
   MAHISHASURA_MARDINI_STANZA_PORTRAITS_B64,
   SWARNAGOURI_SHODASHANAMA_PORTRAITS_B64,
   TRIDEVI_SHIVA_SHAKTI_B64,
@@ -197,6 +207,47 @@ const loadRawReactSources = async (): Promise<RawReactSourceBundle> => {
   };
 };
 
+const HOSTED_MEDIA_URL_STORAGE_KEY = "nitya_pathana_hosted_media_url_v1";
+const HOSTED_PAGE_URL_STORAGE_KEY = "nitya_pathana_hosted_page_url_v1";
+const DEFAULT_HOSTED_MEDIA_URL = "https://www.himanthacmm.com/nitya-media";
+
+const normalizeMediaBaseUrl = (raw: string): string => {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed || trimmed === "." || trimmed === "./") return ".";
+  const noTrail = trimmed.replace(/\/+$/, "");
+  if (/^https?:\/\//i.test(noTrail)) return noTrail;
+  return `https://${noTrail.replace(/^\/+/, "")}`;
+};
+
+const normalizePageUrl = (raw: string): string => {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed) return DEFAULT_HOSTED_MEDIA_URL;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed.replace(/\/+$/, "");
+  return `https://${trimmed.replace(/^\/+/, "").replace(/\/+$/, "")}`;
+};
+
+const escapeHtmlAttr = (val: string): string =>
+  val
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+
+const buildWixEmbedSnippet = (pageUrl: string): string => {
+  const safeUrl = escapeHtmlAttr(normalizePageUrl(pageUrl));
+  return `<!DOCTYPE html>
+<html lang="kn">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<style>html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#FBF8F3;}iframe{border:0;width:100%;height:100%;display:block;}</style>
+</head>
+<body>
+<iframe src="${safeUrl}" title="Nitya Pathana" allow="microphone; geolocation; fullscreen; autoplay" loading="eager"></iframe>
+</body>
+</html>`;
+};
+
 interface HcmmCodeVaultModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -204,6 +255,8 @@ interface HcmmCodeVaultModalProps {
   onAddMantra: (newMantra: MantraItem) => void;
   customMediaMap?: CustomMediaMap;
   hiddenDefaultSlots?: HiddenDefaultSlotsMap;
+  mantraOverrides?: MantraOverridesMap;
+  tabAssignments?: TabAssignmentsMap;
 }
 
 export const HcmmCodeVaultModal: React.FC<HcmmCodeVaultModalProps> = ({
@@ -213,6 +266,8 @@ export const HcmmCodeVaultModal: React.FC<HcmmCodeVaultModalProps> = ({
   onAddMantra,
   customMediaMap,
   hiddenDefaultSlots,
+  mantraOverrides,
+  tabAssignments,
 }) => {
   const [passwordInput, setPasswordInput] = useState("");
   const [isUnlocked, setIsUnlocked] = useState(false);
@@ -228,6 +283,12 @@ export const HcmmCodeVaultModal: React.FC<HcmmCodeVaultModalProps> = ({
       setCopyFeedbackMode("none");
       setDownloadConfirmInfo("");
       setManualCopyText("");
+      setPreparedCompleteDownload((prev) => {
+        if (prev?.url) {
+          try { URL.revokeObjectURL(prev.url); } catch {}
+        }
+        return null;
+      });
       return;
     }
     if (isUnlocked) return;
@@ -245,8 +306,44 @@ export const HcmmCodeVaultModal: React.FC<HcmmCodeVaultModalProps> = ({
   const [isCopyingHtml, setIsCopyingHtml] = useState(false);
   const [copyFeedbackMode, setCopyFeedbackMode] = useState<"none" | "copied" | "downloaded_notice" | "manual_copy">("none");
   const [downloadConfirmInfo, setDownloadConfirmInfo] = useState<string>("");
+  const [preparedCompleteDownload, setPreparedCompleteDownload] = useState<{
+    url: string;
+    label: string;
+  } | null>(null);
   const [manualCopyText, setManualCopyText] = useState("");
   const manualCopyTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const [hostedMediaBaseUrl, setHostedMediaBaseUrl] = useState<string>(() => {
+    try {
+      return localStorage.getItem(HOSTED_MEDIA_URL_STORAGE_KEY) || DEFAULT_HOSTED_MEDIA_URL;
+    } catch {
+      return DEFAULT_HOSTED_MEDIA_URL;
+    }
+  });
+  const [hostedPageUrl, setHostedPageUrl] = useState<string>(() => {
+    try {
+      return localStorage.getItem(HOSTED_PAGE_URL_STORAGE_KEY) || DEFAULT_HOSTED_MEDIA_URL;
+    } catch {
+      return DEFAULT_HOSTED_MEDIA_URL;
+    }
+  });
+  const [hostedCopied, setHostedCopied] = useState(false);
+  const [wixSnippetCopied, setWixSnippetCopied] = useState(false);
+  const [isCopyingHosted, setIsCopyingHosted] = useState(false);
+  const [hostedFeedback, setHostedFeedback] = useState<string>("");
+
+  const handleHostedMediaUrlChange = (value: string) => {
+    setHostedMediaBaseUrl(value);
+    try {
+      localStorage.setItem(HOSTED_MEDIA_URL_STORAGE_KEY, value);
+    } catch {}
+  };
+
+  const handleHostedPageUrlChange = (value: string) => {
+    setHostedPageUrl(value);
+    try {
+      localStorage.setItem(HOSTED_PAGE_URL_STORAGE_KEY, value);
+    } catch {}
+  };
   const [embeddedImagePack, setEmbeddedImagePack] = useState<{
     chunks: string[];
     imgCount: number;
@@ -422,10 +519,10 @@ export const HcmmCodeVaultModal: React.FC<HcmmCodeVaultModalProps> = ({
     };
 
     const PACK_URLS = [
-      "/hcmm-embed-images-1.json?v=335-hd960-v35",
-      "/hcmm-embed-images-2.json?v=335-hd960-v35",
-      "/hcmm-embed-images-3.json?v=335-hd960-v35",
-      "/hcmm-embed-videos.json?v=335-hd960-v35",
+      "/hcmm-embed-images-1.json?v=352-hd840-v56",
+      "/hcmm-embed-images-2.json?v=352-hd840-v56",
+      "/hcmm-embed-images-3.json?v=352-hd840-v56",
+      "/hcmm-embed-videos.json?v=352-hd840-v56",
     ];
 
     const promise = Promise.all(PACK_URLS.map((u) => fetchRawPackWithRetry(u)))
@@ -466,14 +563,15 @@ export const HcmmCodeVaultModal: React.FC<HcmmCodeVaultModalProps> = ({
     return promise;
   };
 
-  // Start preloading 2K image & animation packs + custom media bundle as soon as the HIMANTH modal opens so Copy runs synchronously on click
+  // Start preloading crisp HD image & animation packs + custom media bundle once when the HIMANTH modal opens so Copy runs instantly
   useEffect(() => {
     if (!isOpen) return;
     if (!embeddedImagePack && !packPromiseRef.current) {
       ensureImagePackLoaded().catch(() => {});
     }
     fetchLatestCustomMediaBundle().catch(() => {});
-  }, [isOpen, isUnlocked, customMediaMap, hiddenDefaultSlots]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
 
   // Public shared origin (never emit private ais-dev URL for external embeds)
   const getPublicShareOrigin = (): string => {
@@ -499,11 +597,17 @@ export const HcmmCodeVaultModal: React.FC<HcmmCodeVaultModalProps> = ({
       customMediaMap: CustomMediaMap;
       hiddenDefaultSlots?: HiddenDefaultSlotsMap;
       inlineDataByUrl: Record<string, string>;
+    },
+    options?: {
+      hostedMediaBaseUrl?: string;
     }
   ): string => {
-    const publicOrigin = getPublicShareOrigin();
+    const isHostedMode = Boolean(options?.hostedMediaBaseUrl);
+    const publicOrigin = isHostedMode
+      ? normalizeMediaBaseUrl(options?.hostedMediaBaseUrl || "")
+      : getPublicShareOrigin();
     const activeBundle = bundleOverride || customMediaBundle;
-    const activePack = activeBundle?.inlineDataByUrl || {};
+    const activePack = isHostedMode ? {} : activeBundle?.inlineDataByUrl || {};
     const initialCustomMediaMap =
       activeBundle?.customMediaMap || customMediaMap || {};
     const rawInitialHidden =
@@ -522,6 +626,10 @@ export const HcmmCodeVaultModal: React.FC<HcmmCodeVaultModalProps> = ({
 
     const serializedMantras = safeJson(mantras);
     const serializedDeities = safeJson(DEITY_VISUALS);
+    const serializedMainTabs = safeJson(MAIN_CATEGORY_TABS);
+    const serializedExternalNavLinks = safeJson(EXTERNAL_MAIN_NAV_LINKS);
+    const serializedInitialOverrides = safeJson(mantraOverrides || {});
+    const serializedInitialTabAssignments = safeJson(tabAssignments || null);
     const headerLogoSrc = HIMANTH_LOGO_DATA_URI;
 
     return `<!DOCTYPE html>
@@ -529,7 +637,7 @@ export const HcmmCodeVaultModal: React.FC<HcmmCodeVaultModalProps> = ({
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="nitya-pathana-build" content="v36-crisp-hd-verified-copy" />
+  <meta name="nitya-pathana-build" content="v56-low-mem-multiline" />
   <title>ನಿತ್ಯ ಪಠಣ — ಪ್ರತಿನಿತ್ಯ ಪೂಜಾ ವಿಧಿ | Nitya Pathana Complete Interactive Portal</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -792,6 +900,561 @@ ${STANDALONE_TAILWIND_CSS}
       background: #120B08;
       border-top: 1px solid rgba(245, 158, 11, 0.22);
     }
+    .hcmm-top-header-inner {
+      width: 100%;
+      max-width: 1440px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem 0.75rem;
+    }
+    .hcmm-hdr-lang {
+      order: 2;
+      display: flex;
+      align-items: center;
+      gap: 0.375rem;
+      min-width: 0;
+      flex-shrink: 0;
+    }
+    .hcmm-hdr-center {
+      order: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.65rem;
+      flex: 1 1 100%;
+      min-width: 0;
+    }
+    .hcmm-hdr-right {
+      order: 3;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-shrink: 0;
+    }
+    @media (min-width: 768px) {
+      .hcmm-top-header-inner {
+        flex-wrap: nowrap;
+      }
+      .hcmm-hdr-lang {
+        order: 1;
+      }
+      .hcmm-hdr-center {
+        order: 2;
+        flex: 1 1 auto;
+      }
+      .hcmm-hdr-right {
+        order: 3;
+      }
+    }
+
+    .hcmm-main-tabs-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: stretch;
+      gap: 0.25rem;
+    }
+    .hcmm-sub-tabs-wrap {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.5rem;
+      align-items: stretch;
+    }
+    @media (min-width: 640px) {
+      .hcmm-sub-tabs-wrap.sub-cols-1 {
+        grid-template-columns: minmax(200px, 320px);
+        justify-content: start;
+      }
+      .hcmm-sub-tabs-wrap.sub-cols-2,
+      .hcmm-sub-tabs-wrap.sub-cols-5,
+      .hcmm-sub-tabs-wrap.sub-cols-6 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    @media (min-width: 768px) {
+      .hcmm-sub-tabs-wrap.sub-cols-5,
+      .hcmm-sub-tabs-wrap.sub-cols-6 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+    @media (min-width: 1024px) {
+      .hcmm-sub-tabs-wrap.sub-cols-2 {
+        grid-template-columns: repeat(2, minmax(220px, 340px));
+        justify-content: start;
+      }
+      .hcmm-sub-tabs-wrap.sub-cols-5 {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+      }
+      .hcmm-sub-tabs-wrap.sub-cols-6 {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+    }
+    @media (min-width: 1280px) {
+      .hcmm-sub-tabs-wrap.sub-cols-6 {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+      }
+    }
+    .hcmm-main-tab {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      min-height: 40px;
+      min-width: 0;
+      padding: 0.35rem 0.45rem;
+      font-size: 0.68rem;
+      line-height: 1.18;
+      border-radius: 0.5rem 0.5rem 0 0;
+      border: 1px solid #D6D3D1;
+      border-bottom: none;
+      background: #F7F2E8;
+      color: #292524;
+      font-family: 'Noto Serif Kannada', 'Cormorant Garamond', Georgia, serif;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: normal;
+      overflow-wrap: break-word;
+      text-decoration: none;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .hcmm-main-tab.hcmm-main-tab-nowrap,
+    .hcmm-main-tab[data-tab-id="daily-mantras"] {
+      white-space: nowrap;
+    }
+    .hcmm-main-tab.hcmm-ext-tab {
+      color: #7C2D12;
+    }
+    @media (min-width: 1024px) {
+      .hcmm-main-tabs-wrap {
+        flex-wrap: nowrap;
+      }
+      .hcmm-main-tab {
+        min-height: 48px;
+        padding: 0.35rem 0.25rem;
+        font-size: 0.656rem;
+        flex: 1 1 0%;
+      }
+      .hcmm-main-tab[data-tab-id="sankalpa"] { flex-grow: 0.8; }
+      .hcmm-main-tab[data-tab-id="nyasa"] { flex-grow: 0.62; }
+      .hcmm-main-tab[data-tab-id="ganapati-stotra"] { flex-grow: 1.0; }
+      .hcmm-main-tab[data-tab-id="gayatri-deva-devi"] { flex-grow: 1.56; }
+      .hcmm-main-tab[data-tab-id="shiva-stuti"] { flex-grow: 0.86; }
+      .hcmm-main-tab[data-tab-id="devi-stuti"] { flex-grow: 0.82; }
+      .hcmm-main-tab[data-tab-id="naivedya-mangalarati"] { flex-grow: 1.32; }
+      .hcmm-main-tab[data-tab-id="deva-stuti"] { flex-grow: 0.8; }
+      .hcmm-main-tab[data-tab-id="shanmukha-datta"] { flex-grow: 1.34; }
+      .hcmm-main-tab[data-tab-id="daily-mantras"] { flex-grow: 1.42; }
+      .hcmm-main-tab[data-tab-id="japas"] { flex-grow: 0.62; }
+      .hcmm-main-tab[data-tab-id="omkara-shiva"] { flex-grow: 0.9; }
+      .hcmm-main-tab[data-tab-id="devi-purana"] { flex-grow: 1.04; }
+      .hcmm-main-tab[data-tab-id="kunjika"] { flex-grow: 0.78; }
+    }
+    @media (min-width: 1280px) {
+      .hcmm-main-tab {
+        font-size: 0.72rem;
+      }
+    }
+    .hcmm-main-tab:hover {
+      background: #FFFFFF;
+      color: #9A3412;
+    }
+    .hcmm-main-tab.active {
+      background: #9A3412;
+      color: #FFFFFF;
+      border-color: #9A3412;
+      font-weight: 700;
+      position: relative;
+      z-index: 2;
+    }
+    html.dark .hcmm-main-tab {
+      background: #292524;
+      color: #E7E5E4;
+      border-color: #44403C;
+    }
+    html.dark .hcmm-main-tab.hcmm-ext-tab {
+      color: #FCD34D;
+    }
+    html.dark .hcmm-main-tab:hover {
+      background: #44403C;
+      color: #FCD34D;
+    }
+    html.dark .hcmm-main-tab.active {
+      background: #9A3412;
+      color: #FFFFFF;
+      border-color: #9A3412;
+    }
+    .hcmm-sub-tab {
+      width: 100%;
+      height: 100%;
+      min-height: 40px;
+      min-width: 0;
+      padding: 0.45rem 0.65rem;
+      font-size: 0.78rem;
+      line-height: 1.28;
+      border-radius: 0.4rem;
+      border: 1px solid #D6D3D1;
+      background: #FBF8F3;
+      color: #292524;
+      font-family: 'Noto Serif Kannada', 'Cormorant Garamond', Georgia, serif;
+      cursor: pointer;
+      white-space: normal;
+      overflow-wrap: break-word;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      transition: all 0.15s ease;
+    }
+    .hcmm-sub-tab-text {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .hcmm-sub-tab:hover {
+      border-color: rgba(154, 52, 18, 0.7);
+      background: #FFFBEB;
+    }
+    .hcmm-sub-tab.active {
+      background: rgba(154, 52, 18, 0.12);
+      border-color: #9A3412;
+      box-shadow: 0 0 0 1px rgba(154, 52, 18, 0.25);
+      color: #7C2D12;
+      font-weight: 700;
+    }
+    html.dark .hcmm-sub-tab {
+      background: #1C1917;
+      color: #E7E5E4;
+      border-color: #44403C;
+    }
+    html.dark .hcmm-sub-tab:hover {
+      background: #292524;
+      border-color: #F59E0B;
+    }
+    html.dark .hcmm-sub-tab.active {
+      background: rgba(245, 158, 11, 0.2);
+      border-color: #FBBF24;
+      box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.28);
+      color: #FDE68A;
+    }
+    .hcmm-mpn-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.5rem;
+      align-items: stretch;
+    }
+    .hcmm-mpn-bottom-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.625rem;
+      align-items: stretch;
+    }
+    @media (min-width: 768px) {
+      .hcmm-mpn-row {
+        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) minmax(0, 1fr);
+      }
+      .hcmm-mpn-bottom-row {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+    .hcmm-mpn-box {
+      min-width: 0;
+      padding: 0.45rem 0.7rem;
+      border-radius: 0.55rem;
+      border: 1px solid #D6D3D1;
+      background: #FBF8F3;
+      color: #1C1917;
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    button.hcmm-mpn-box {
+      cursor: pointer;
+    }
+    button.hcmm-mpn-box:hover:not(:disabled) {
+      border-color: #9A3412;
+      background: #FFFBEB;
+    }
+    button.hcmm-mpn-box:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .hcmm-mpn-box.is-current {
+      border-color: #9A3412;
+      background: rgba(154, 52, 18, 0.1);
+      flex-direction: column;
+      justify-content: center;
+      text-align: center;
+      gap: 0.1rem;
+    }
+    .hcmm-mpn-kicker {
+      font-size: 0.62rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #78716C;
+      line-height: 1.2;
+    }
+    .hcmm-mpn-box.is-current .hcmm-mpn-kicker {
+      color: #9A3412;
+    }
+    .hcmm-mpn-title {
+      font-size: 0.78rem;
+      font-weight: 600;
+      line-height: 1.28;
+      font-family: 'Noto Serif Kannada', 'Cormorant Garamond', Georgia, serif;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      overflow-wrap: break-word;
+    }
+    .hcmm-mpn-box.is-current .hcmm-mpn-title {
+      font-weight: 700;
+      color: #7C2D12;
+    }
+    html.dark .hcmm-mpn-box {
+      background: #292524;
+      border-color: #44403C;
+      color: #F5F5F4;
+    }
+    html.dark button.hcmm-mpn-box:hover:not(:disabled) {
+      border-color: #F59E0B;
+      background: #3A332F;
+    }
+    html.dark .hcmm-mpn-box.is-current {
+      border-color: rgba(251, 191, 36, 0.8);
+      background: rgba(245, 158, 11, 0.15);
+    }
+    html.dark .hcmm-mpn-kicker {
+      color: #A8A29E;
+    }
+    html.dark .hcmm-mpn-box.is-current .hcmm-mpn-kicker {
+      color: #FCD34D;
+    }
+    html.dark .hcmm-mpn-box.is-current .hcmm-mpn-title {
+      color: #FEF3C7;
+    }
+    .hcmm-font-scale-box {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.25rem;
+      background: #F5F5F4;
+      border: 1px solid #E7E5E4;
+      border-radius: 0.55rem;
+      padding: 0.25rem;
+      flex-shrink: 0;
+    }
+    html.dark .hcmm-font-scale-box {
+      background: #292524;
+      border-color: #44403C;
+    }
+    .hcmm-dropdown-card {
+      width: 100%;
+      box-sizing: border-box;
+      background: #FFFFFF;
+      border: 1px solid #E7E5E4;
+      border-radius: 1rem;
+      padding: 0.75rem 0.9rem;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    }
+    html.dark .hcmm-dropdown-card {
+      background: #1C1917;
+      border-color: #292524;
+    }
+    .hcmm-dropdown-row {
+      display: flex;
+      flex-direction: column;
+      gap: 0.625rem;
+      width: 100%;
+    }
+    .hcmm-dropdown-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+      min-width: 0;
+      width: 100%;
+    }
+    .hcmm-dropdown-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #9A3412;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      white-space: nowrap;
+      flex-shrink: 0;
+      line-height: 1.2;
+    }
+    html.dark .hcmm-dropdown-label {
+      color: #FBBF24;
+    }
+    .hcmm-dropdown-select {
+      width: 100%;
+      min-width: 0;
+      height: 42px;
+      padding: 0 2rem 0 0.75rem;
+      font-size: 0.875rem;
+      font-weight: 600;
+      font-family: 'Noto Serif Kannada', 'Cormorant Garamond', Georgia, serif;
+      line-height: 1.25;
+      color: #1C1917;
+      background-color: #FBF8F3;
+      border: 1.5px solid #A8A29E;
+      border-radius: 0.75rem;
+      box-sizing: border-box;
+      cursor: pointer;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .hcmm-dropdown-select:hover {
+      border-color: #9A3412;
+    }
+    .hcmm-dropdown-select:focus {
+      border-color: #9A3412;
+      box-shadow: 0 0 0 3px rgba(154, 52, 18, 0.16);
+    }
+    html.dark .hcmm-dropdown-select {
+      color: #F5F5F4;
+      background-color: #292524;
+      border-color: #57534E;
+    }
+    html.dark .hcmm-dropdown-select:focus {
+      border-color: #FBBF24;
+      box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.18);
+    }
+    .hcmm-dropdown-tools {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      width: 100%;
+    }
+    .hcmm-dropdown-search-wrap {
+      position: relative;
+      width: 100%;
+      min-width: 0;
+    }
+    .hcmm-dropdown-search {
+      width: 100%;
+      height: 42px;
+      padding: 0 0.75rem;
+      font-size: 0.8125rem;
+      color: #1C1917;
+      background-color: #FBF8F3;
+      border: 1.5px solid #D6D3D1;
+      border-radius: 0.75rem;
+      box-sizing: border-box;
+      outline: none;
+    }
+    .hcmm-dropdown-search:focus {
+      border-color: #9A3412;
+      box-shadow: 0 0 0 3px rgba(154, 52, 18, 0.15);
+    }
+    html.dark .hcmm-dropdown-search {
+      color: #F5F5F4;
+      background-color: #292524;
+      border-color: #44403C;
+    }
+    .hcmm-dropdown-btns {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.4rem;
+      flex-shrink: 0;
+    }
+    .hcmm-dropdown-btn {
+      height: 42px;
+      padding: 0 0.75rem;
+      font-size: 0.75rem;
+      font-weight: 600;
+      border-radius: 0.75rem;
+      border: 1.5px solid #D6D3D1;
+      background: #FFFFFF;
+      color: #44403C;
+      cursor: pointer;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.25rem;
+    }
+    .hcmm-dropdown-btn:hover:not(:disabled) {
+      background: #F5F5F4;
+      border-color: rgba(154, 52, 18, 0.65);
+    }
+    .hcmm-dropdown-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    html.dark .hcmm-dropdown-btn {
+      background: #1C1917;
+      border-color: #44403C;
+      color: #E7E5E4;
+    }
+    html.dark .hcmm-dropdown-btn:hover:not(:disabled) {
+      background: #292524;
+    }
+    @media (min-width: 640px) {
+      .hcmm-dropdown-card {
+        padding: 0.85rem 1rem;
+      }
+      .hcmm-dropdown-group {
+        flex-direction: row;
+        align-items: center;
+        gap: 0.65rem;
+      }
+      .hcmm-dropdown-select {
+        flex: 1 1 auto;
+      }
+      .hcmm-dropdown-tools {
+        flex-direction: row;
+        align-items: center;
+      }
+      .hcmm-dropdown-search-wrap {
+        flex: 1 1 auto;
+      }
+    }
+    @media (min-width: 1024px) {
+      .hcmm-dropdown-row {
+        flex-direction: row;
+        align-items: center;
+        gap: 0.75rem;
+      }
+      .hcmm-dropdown-group {
+        flex: 1 1 0%;
+        width: auto;
+      }
+      .hcmm-dropdown-tools {
+        width: auto;
+        flex: 0 0 auto;
+      }
+      .hcmm-dropdown-search-wrap {
+        width: 230px;
+        flex: 0 0 230px;
+      }
+    }
+    .hcmm-dot-btn {
+      width: 0.6rem;
+      height: 0.6rem;
+      border-radius: 9999px;
+      border: none;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .hcmm-dot-btn.active {
+      width: 1.25rem;
+      background: #F59E0B;
+    }
+    .hcmm-dot-btn:not(.active) {
+      background: rgba(255, 255, 255, 0.42);
+    }
+    .hcmm-dot-btn:not(.active):hover {
+      background: rgba(255, 255, 255, 0.78);
+    }
     .hcmm-zoom-bar {
       top: 0.5rem;
       right: 0.5rem;
@@ -916,108 +1579,117 @@ ${STANDALONE_TAILWIND_CSS}
         animation: none;
       }
     }
+    .hidden,
+    .hcmm-dropdown-btn.hidden,
+    .hcmm-carousel-btn.hidden {
+      display: none !important;
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col bg-[#FBF8F3] dark:bg-stone-950 text-[#1C1613] dark:text-stone-100 transition-colors overflow-x-hidden">
+  <div id="missingMediaPackBanner" role="alert" class="hidden w-full bg-amber-50 border-b border-amber-300 px-4 py-2.5 text-xs text-amber-950 text-center">
+    <strong>Notice:</strong> Embedded media packs were stripped or truncated by the page editor. For all <strong>352 HD images &amp; 3 HD videos</strong> to appear, upload or open the complete downloaded <strong>nitya-pathana-complete-2k.html</strong> file instead of pasting into a size-limited HTML box.
+  </div>
   <div id="gmpQuotaBanner" role="alert" class="hidden sticky top-0 z-50 bg-amber-50 border-b border-amber-200 px-4 py-2.5 text-xs md:text-sm text-amber-900 flex items-center justify-between gap-4 shadow-sm">
     <span class="flex-1 text-center">Google Maps Platform quota reached. If you are the app owner, visit <a href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors" target="_blank" rel="noopener noreferrer" class="underline font-semibold text-amber-950 hover:text-amber-800">maps developer site</a> for instructions to update your account.</span>
     <button type="button" onclick="document.getElementById('gmpQuotaBanner').classList.add('hidden');" class="shrink-0 text-amber-700 hover:text-amber-900 font-medium cursor-pointer">Dismiss</button>
   </div>
-  <!-- Responsive Top Header: Clean 2-Row Mobile (Zero Overlap) | 3-Column Desktop Grid -->
-  <header class="sticky top-0 z-30 w-full bg-[#FBF8F3]/95 dark:bg-stone-950/95 backdrop-blur border-b border-stone-200 dark:border-stone-800 px-2.5 sm:px-5 py-2 sm:py-2.5">
-    <div class="w-full flex flex-col gap-2 sm:grid sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center sm:gap-2">
-      <!-- Centered Wordmark: Row 1 on mobile, Center column on sm+ -->
-      <div class="order-1 sm:order-2 sm:justify-self-center flex items-center justify-center px-1 sm:px-2">
-        <a href="#top" onclick="setDeityFilter('all'); return false;" class="text-base sm:text-xl md:text-2xl font-bold tracking-tight text-stone-900 dark:text-stone-100 font-serif-sacred whitespace-nowrap shrink-0 text-center">
+  <!-- Single-Line Top Header: Language (Left) | Title + Voice Search Mic (Center) | Theme & HIMANTH Logo (Right) -->
+  <header class="sticky top-0 z-30 w-full bg-[#FBF8F3]/95 dark:bg-stone-950/95 backdrop-blur border-b border-stone-200 dark:border-stone-800 px-2.5 sm:px-4 py-1.5 sm:py-2">
+    <div class="hcmm-top-header-inner">
+      <div class="hcmm-hdr-lang">
+        <label for="langSelect" class="flex items-center gap-1 text-xs font-bold text-stone-700 dark:text-stone-300 shrink-0">
+          <span>🌐</span>
+          <span class="hidden xl:inline">ಭಾಷೆ / Language:</span>
+        </label>
+        <select id="langSelect" onchange="selectedLang=this.value; renderAll();" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#9A3412] cursor-pointer" style="max-width:215px;">
+          ${SUPPORTED_LANGUAGES.map(
+            (lang) =>
+              `<option value="${lang.code}">${lang.labelNative} — ${lang.labelEn}</option>`
+          ).join("")}
+        </select>
+        <span id="standaloneAdminBadge" class="hidden px-2 py-1 rounded-md bg-emerald-700 text-white text-[10.5px] font-bold whitespace-nowrap">Admin</span>
+      </div>
+
+      <div class="hcmm-hdr-center">
+        <a href="#top" onclick="selectMainTab(MAIN_CATEGORY_TABS[0].id); return false;" class="text-base sm:text-xl md:text-2xl font-bold tracking-tight text-stone-900 dark:text-stone-100 font-serif-sacred whitespace-nowrap shrink-0 text-center" style="text-decoration:none;">
           ನಿತ್ಯ ಪಠಣ · Nitya Pathana
         </a>
       </div>
 
-      <!-- Controls Row on mobile (Language left | Theme & Full Logo right); split into left/right grid columns on sm+ -->
-      <div class="order-2 flex items-center justify-between gap-2 w-full sm:contents">
-        <div class="sm:order-1 sm:justify-self-start flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 sm:flex-initial">
-          <label for="langSelect" class="flex items-center gap-1 text-xs font-semibold text-stone-700 dark:text-stone-300 shrink-0">
-            <span>🌐</span>
-            <span class="hidden md:inline">ಭಾಷೆ / Language:</span>
-          </label>
-          <select id="langSelect" onchange="selectedLang=this.value; renderAll();" class="w-full max-w-[175px] sm:w-auto sm:max-w-[205px] md:max-w-none px-2 py-1.5 text-xs font-semibold rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#9A3412] cursor-pointer truncate">
-            ${SUPPORTED_LANGUAGES.map(
-              (lang) =>
-                `<option value="${lang.code}">${lang.labelNative} — ${lang.labelEn}</option>`
-            ).join("")}
-          </select>
-        </div>
-
-        <div class="sm:order-3 sm:justify-self-end flex items-center gap-1.5 sm:gap-2 shrink-0">
-          <button type="button" onclick="toggleDarkMode()" class="px-2 py-1.5 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-300 cursor-pointer shrink-0" title="Toggle Light / Dark Sanctum Mode">
-            🌙 / ☀️
-          </button>
-          <button type="button" onclick="openAdminPortalModal()" class="p-0.5 sm:p-1 rounded-lg bg-white/95 hover:bg-white border border-stone-300 dark:border-stone-600 shadow-2xs transition-transform active:scale-95 flex items-center justify-center shrink-0 cursor-pointer" title="HIMANTH" aria-label="HIMANTH Admin Portal">
-            <img src="${headerLogoSrc}" alt="HIMANTH" class="h-10 sm:h-11 w-auto max-w-none object-contain block" />
-          </button>
-        </div>
+      <div class="hcmm-hdr-right">
+        <button type="button" onclick="toggleDarkMode()" class="px-2 py-1.5 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-300 cursor-pointer shrink-0" title="Toggle Light / Dark Sanctum Mode">
+          🌙 / ☀️
+        </button>
+        <button type="button" onclick="openAdminPortalModal()" class="p-0.5 sm:p-1 rounded-lg bg-white/95 hover:bg-white border border-stone-300 dark:border-stone-600 shadow-2xs transition-transform active:scale-95 flex items-center justify-center shrink-0 cursor-pointer" title="HIMANTH" aria-label="HIMANTH Admin Portal">
+          <img src="${headerLogoSrc}" alt="HIMANTH" class="h-8 sm:h-9 w-auto max-w-none object-contain block" />
+        </button>
       </div>
     </div>
   </header>
 
-  <!-- Scrollable Horizontal Mantra Heading Tabs Bar -->
-  <section class="border-b border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 px-3 sm:px-8 py-2.5">
-    <div class="max-w-[1440px] mx-auto space-y-1.5">
-      <div class="flex flex-wrap items-center justify-center gap-2 text-xs text-stone-500 dark:text-stone-400 text-center">
-        <span class="font-semibold text-stone-700 dark:text-stone-300">
-          ಮಂತ್ರ ಹೆಡಿಂಗ್ ಟ್ಯಾಬ್‌ಗಳು (Mantra Heading Tabs — Click any Mantra Heading Tab to Open &amp; Elaborate Meaning Below):
-        </span>
-        <span id="topOrderIndicator" class="font-mono text-[#9A3412] dark:text-amber-400 font-bold">#0 / ${mantras.length}</span>
+  <!-- Admin-Only Control Bar (Completely hidden in normal public view) -->
+  <div id="standaloneAdminBar" class="hidden w-full bg-emerald-950 text-emerald-100 border-b border-emerald-700/60 px-3 sm:px-6 py-2">
+    <div class="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="font-semibold flex items-center gap-2">
+        <span style="width:8px;height:8px;border-radius:9999px;background:#34D399;display:inline-block;"></span>
+        <span>Admin Mode Unlocked — Edit controls visible across mantras, tabs &amp; images</span>
       </div>
-      <div id="horizontalTabsBar" class="flex items-center gap-2 overflow-x-auto pb-1.5 pt-0.5"></div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" onclick="openStandaloneMantraEditor();" class="px-2.5 py-1 rounded-md bg-emerald-800 hover:bg-emerald-700 text-white font-semibold cursor-pointer border border-emerald-500/40">✎ Edit Active Mantra &amp; Tabs</button>
+        <button type="button" onclick="openMainTabHeaderMediaAdmin();" class="px-2.5 py-1 rounded-md bg-amber-700 hover:bg-amber-600 text-white font-semibold cursor-pointer border border-amber-400/40">🖼️ + Main Tab Image</button>
+        <button type="button" onclick="lockAdminPortal();" class="px-2.5 py-1 rounded-md bg-stone-800 hover:bg-red-800 text-stone-100 font-semibold cursor-pointer border border-stone-600">🔒 Exit Admin Mode</button>
+      </div>
     </div>
-  </section>
+  </div>
 
-  <!-- Centered Deity Selection Bar (Moved Below Heading Tabs) -->
-  <section class="border-b border-stone-200 dark:border-stone-800 bg-[#FBF8F3] dark:bg-stone-950 px-3 sm:px-8 py-2.5">
-    <div class="max-w-[1440px] mx-auto flex flex-wrap items-center justify-center gap-4 sm:gap-6">
-      <nav class="flex flex-wrap items-center justify-center gap-4 sm:gap-6 text-xs sm:text-sm font-medium text-stone-600 dark:text-stone-400">
-        <button type="button" onclick="setDeityFilter('all')" id="top-nav-all" class="hover:text-stone-900 dark:hover:text-stone-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer pb-0.5">
-          ಸಮಸ್ತ ಮಂತ್ರಗಳು (<span id="navTotalCount">${mantras.length}</span>)
-        </button>
-        <button type="button" onclick="setDeityFilter('ganesha')" id="top-nav-ganesha" class="hover:text-stone-900 dark:hover:text-stone-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer pb-0.5">
-          ಗಣಪತಿ (Ganesha)
-        </button>
-        <button type="button" onclick="setDeityFilter('shiva')" id="top-nav-shiva" class="hover:text-stone-900 dark:hover:text-stone-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer pb-0.5">
-          ಶಿವ (Shiva)
-        </button>
-        <button type="button" onclick="setDeityFilter('devi')" id="top-nav-devi" class="hover:text-stone-900 dark:hover:text-stone-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer pb-0.5">
-          ದೇವಿ (Devi)
-        </button>
-        <button type="button" onclick="setDeityFilter('saraswati_lakshmi')" id="top-nav-saraswati_lakshmi" class="hover:text-stone-900 dark:hover:text-stone-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer pb-0.5">
-          ಗಾಯತ್ರಿ · ಸರಸ್ವತಿ · ಲಕ್ಷ್ಮಿ
-        </button>
-      </nav>
+  <!-- Word / Excel-Style Two-Row Top Tab Navigation (Zero Horizontal Scrolling) -->
+  <nav aria-label="Mantra Category and Sub-Tab Navigation" class="w-full bg-[#ECE5D8] dark:bg-stone-900 border-b border-stone-300 dark:border-stone-700">
+    <!-- Row 1 — All Main Category Tabs + Devi Purana & Kunjika in ONE Single Line on Desktop -->
+    <div class="max-w-[1440px] mx-auto px-1.5 sm:px-3 pt-1.5">
+      <div id="mainTabsRow" role="tablist" aria-label="Main Category Tabs" class="hcmm-main-tabs-wrap"></div>
     </div>
-  </section>
 
-  <!-- Main Full-Width Sacred Sanctum Workspace (Sidebar Removed + Top Mantra Dropdown Bar) -->
+    <!-- Row 2 — Full-Width Sub-Tabs Directly Below Main Tabs (Clean Mantra Names, NO # numbers, Wrapped) -->
+    <div class="w-full bg-white dark:bg-stone-950 border-t-2 border-[#9A3412]">
+      <div class="max-w-[1440px] mx-auto px-2 sm:px-4 py-2">
+        <div id="subTabsRow" role="tablist" aria-label="Mantra Sub-Tabs" class="hcmm-sub-tabs-wrap"></div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Main Full-Width Sacred Sanctum Workspace (#00–#59 Dropdown + Optional Main Tab Banner + Mantra Content) -->
   <main class="max-w-[1440px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 flex-1 flex flex-col gap-5 items-stretch">
-    <div class="w-full bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-2xl p-3 sm:p-4 space-y-3 shadow-2xs">
-      <div class="flex flex-col lg:flex-row lg:items-center gap-3">
-        <div class="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center gap-2">
-          <label for="topMantraDropdown" class="text-xs font-bold text-[#9A3412] dark:text-amber-400 shrink-0 flex items-center gap-1.5">
-            <span>📜 ಮಂತ್ರ ಆಯ್ಕೆ / Select Mantra (<span id="dropdownFilteredCount">${mantras.length}</span>):</span>
+    <div class="hcmm-dropdown-card">
+      <div class="hcmm-dropdown-row">
+        <div class="hcmm-dropdown-group">
+          <label for="topMantraDropdown" class="hcmm-dropdown-label">
+            <span aria-hidden="true">📜</span>
+            <span>ಮಂತ್ರ ಆಯ್ಕೆ / Select Mantra (<span id="dropdownFilteredCount">${mantras.length}</span>):</span>
           </label>
-          <select id="topMantraDropdown" onchange="if(this.value) selectMantraTab(this.value);" class="w-full flex-1 min-w-0 px-3 py-2 text-xs sm:text-sm font-semibold rounded-xl border border-stone-300 dark:border-stone-700 bg-[#FBF8F3] dark:bg-stone-800 text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#9A3412] cursor-pointer"></select>
+          <select id="topMantraDropdown" onchange="if(this.value) selectMantraTab(this.value);" class="hcmm-dropdown-select"></select>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2 shrink-0">
-          <div class="relative w-full sm:w-52">
-            <input id="searchInput" type="text" oninput="renderAll();" placeholder="ಮಂತ್ರ ಹುಡುಕಿ / Search..." class="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 dark:border-stone-700 bg-[#FBF8F3] dark:bg-stone-800 text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#9A3412]" />
+        <div class="hcmm-dropdown-tools">
+          <div class="hcmm-dropdown-search-wrap">
+            <input id="searchInput" type="search" inputmode="search" autocomplete="off" aria-label="Search mantras by name, deity, or number (supports voice input)" oninput="renderAll();" onkeydown="if(event.key==='Enter'){event.preventDefault();jumpToStandaloneSearchMatch(this.value);}" placeholder="ಮಂತ್ರ ಹುಡುಕಿ / Search..." class="hcmm-dropdown-search" />
           </div>
-          <button type="button" id="topResetFilterBtn" onclick="resetFiltersAndSearch();" class="hidden px-2.5 py-2 text-xs font-semibold rounded-xl border border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer whitespace-nowrap">↺ ಮರುಹೊಂದಿಸಿ</button>
-          <button type="button" id="topPrevMantraBtn" onclick="prevMantra();" class="px-2.5 py-2 text-xs font-semibold rounded-xl border border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 disabled:opacity-40 cursor-pointer whitespace-nowrap">← ಹಿಂದೆ</button>
-          <button type="button" id="topNextMantraBtn" onclick="nextMantra();" class="px-2.5 py-2 text-xs font-semibold rounded-xl border border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 disabled:opacity-40 cursor-pointer whitespace-nowrap">ಮುಂದೆ →</button>
-          <button type="button" id="standaloneMediaAdminBtn" onclick="handleTopAdminMediaClick();" class="px-3 py-2 text-xs font-semibold rounded-xl border transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer bg-[#FBF8F3] dark:bg-stone-800 border-[#9A3412]/40 text-[#9A3412] dark:text-amber-300 hover:bg-[#9A3412] hover:text-white">🖼️ ಚಿತ್ರ/ವಿಡಿಯೋ ಸೇರಿಸಿ</button>
+          <div class="hcmm-dropdown-btns">
+            <button type="button" id="topResetFilterBtn" onclick="resetFiltersAndSearch();" class="hidden hcmm-dropdown-btn">↺ ಮರುಹೊಂದಿಸಿ</button>
+            <button type="button" id="topPrevMantraBtn" onclick="prevMantra();" class="hcmm-dropdown-btn">← ಹಿಂದೆ</button>
+            <button type="button" id="topNextMantraBtn" onclick="nextMantra();" class="hcmm-dropdown-btn">ಮುಂದೆ →</button>
+            <button type="button" id="standaloneMediaAdminBtn" onclick="handleTopAdminMediaClick();" class="hidden px-3 py-2 text-xs font-semibold rounded-xl border transition-colors items-center gap-1.5 whitespace-nowrap cursor-pointer bg-emerald-700 text-white border-emerald-600" style="height:42px;">Manage Hero Media</button>
+            <button type="button" id="standaloneEditMantraBtn" onclick="openStandaloneMantraEditor();" class="hidden px-3 py-2 text-xs font-semibold rounded-xl border transition-colors items-center gap-1.5 whitespace-nowrap cursor-pointer bg-[#9A3412] text-white border-[#9A3412]" style="height:42px;">✎ Edit Mantra</button>
+          </div>
         </div>
       </div>
     </div>
+
+    <!-- Admin-Only Unassigned Entry Notice (Hidden in normal public view) -->
+    <div id="standaloneUnassignedNote" class="hidden rounded-xl border border-amber-400 bg-amber-50 dark:bg-amber-950/40 dark:border-amber-600/50 px-4 py-2.5 flex-wrap items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200"></div>
+
+    <!-- Optional Main Tab Header Carousel Slot (Hidden in public view when empty) -->
+    <div id="standaloneMainTabBannerSlot"></div>
 
     <!-- Full-Width Sanctum Content Workspace -->
     <section id="rightMainWorkspace" class="w-full min-w-0 space-y-6"></section>
@@ -1025,7 +1697,7 @@ ${STANDALONE_TAILWIND_CSS}
 
   <!-- Footer -->
   <footer class="border-t border-stone-200 dark:border-stone-800 bg-[#F4EFE6]/60 dark:bg-stone-900/50 px-4 sm:px-8 py-6 mt-12">
-    <div class="max-w-[1440px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-stone-600 dark:text-stone-400">
+    <div class="max-w-[1440px] mx-auto flex flex-col sm:flex-row items-center justify-center gap-2 text-xs text-stone-600 dark:text-stone-400 text-center">
       <div>
         <span class="font-semibold text-stone-900 dark:text-stone-200">
           ನಿತ್ಯ ಪಠಣ — ಪ್ರತಿನಿತ್ಯ ಪೂಜಾ ವಿಧಿ (Nitya Pathana · <span id="footerTotalCount">${mantras.length}</span> Complete Mantras)
@@ -1224,33 +1896,95 @@ ${STANDALONE_TAILWIND_CSS}
     </div>
   </div>
 
+  <!-- Admin-Only Mantra & Tab Assignment Editor Modal (Hidden unless Admin Mode unlocked) -->
+  <div id="standaloneMantraEditorModal" onclick="if(event.target===this) closeStandaloneMantraEditor();" class="fixed inset-0 z-[80] hidden items-center justify-center bg-black/75 backdrop-blur-xs p-4 overflow-y-auto">
+    <div onclick="event.stopPropagation()" class="bg-[#FAF6EE] dark:bg-stone-900 border border-[#D8CBB3] dark:border-stone-800 rounded-2xl max-w-2xl w-full p-5 sm:p-6 shadow-2xl my-8 space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-3 pb-3 border-b border-[#E5DAC6] dark:border-stone-800">
+        <div>
+          <h3 class="text-base sm:text-lg font-bold text-stone-900 dark:text-stone-100 font-serif-sacred">Edit Mantra &amp; Main Tab Assignments</h3>
+          <p id="editMantraSubtitle" class="text-xs text-[#9A3412] dark:text-amber-400 font-semibold mt-0.5"></p>
+        </div>
+        <button type="button" onclick="closeStandaloneMantraEditor();" class="px-2.5 py-1 rounded-lg text-sm font-bold text-stone-500 hover:text-stone-900 dark:hover:text-stone-100 hover:bg-stone-200/70 dark:hover:bg-stone-800 cursor-pointer">✕</button>
+      </div>
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="font-bold block mb-1">Title (Kannada / Primary)</label>
+          <input id="editMantraTitleKn" type="text" class="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="font-bold block mb-1">Title (English)</label>
+            <input id="editMantraTitleEn" type="text" class="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100" />
+          </div>
+          <div>
+            <label class="font-bold block mb-1">Title (Devanagari / Sanskrit)</label>
+            <input id="editMantraTitleSa" type="text" class="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100" />
+          </div>
+        </div>
+        <div>
+          <label class="font-bold block mb-1">Overall Meaning (Kannada)</label>
+          <textarea id="editMantraMeaningKn" rows="3" class="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100"></textarea>
+        </div>
+        <div>
+          <label class="font-bold block mb-1">Overall Meaning (English)</label>
+          <textarea id="editMantraMeaningEn" rows="3" class="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100"></textarea>
+        </div>
+        <div class="pt-2 border-t border-stone-200 dark:border-stone-800">
+          <div class="font-bold mb-2">Assign to Main Category Tabs (check multiple for shared mantras):</div>
+          <div id="editMantraTabsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+        </div>
+        <p id="editMantraStatus" class="hidden text-xs font-semibold text-emerald-700 dark:text-emerald-400"></p>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#E5DAC6] dark:border-stone-800">
+        <button type="button" onclick="resetStandaloneMantraOverride();" class="px-3 py-2 text-xs font-semibold rounded-lg border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer">↺ Restore Original</button>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="closeStandaloneMantraEditor();" class="px-4 py-2 text-xs font-medium rounded-lg border border-stone-300 dark:border-stone-700 cursor-pointer">Cancel</button>
+          <button type="button" onclick="saveStandaloneMantraEditor();" class="px-5 py-2 text-xs font-semibold rounded-lg bg-[#9A3412] hover:bg-[#7C2D12] text-white cursor-pointer">Save Changes</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!--HCMM_EMBEDDED_MEDIA_PACKS-->
   <script>
+    const IS_HOSTED_MEDIA_MODE = ${isHostedMode ? "true" : "false"};
     const IMG_PACK = ${safeJson(activePack)};
+    let HCMM_HYDRATED_MEDIA_COUNT = 0;
     (function hydrateEmbeddedMediaPacks() {
-      try {
-        const nodes = document.querySelectorAll('script.hcmm-media-pack[type="application/json"]');
-        for (let i = 0; i < nodes.length; i++) {
+      const nodes = document.querySelectorAll('script.hcmm-media-pack[type="application/json"]');
+      for (let i = 0; i < nodes.length; i++) {
+        try {
           const txt = nodes[i].textContent;
           if (txt && txt.length > 2) {
             const chunk = JSON.parse(txt);
             for (const k in chunk) {
               if (Object.prototype.hasOwnProperty.call(chunk, k)) {
                 IMG_PACK[k] = chunk[k];
+                HCMM_HYDRATED_MEDIA_COUNT += 1;
               }
             }
           }
-          nodes[i].textContent = '';
+        } catch (err) {
+          console.error('Nitya Pathana media pack chunk ' + (i + 1) + ' hydration error:', err);
+        } finally {
+          try { nodes[i].textContent = ''; } catch (e) {}
         }
-      } catch (err) {
-        console.error('Nitya Pathana media hydration error:', err);
+      }
+      if (!IS_HOSTED_MEDIA_MODE && HCMM_HYDRATED_MEDIA_COUNT === 0 && Object.keys(IMG_PACK).length === 0) {
+        const warnEl = document.getElementById('missingMediaPackBanner');
+        if (warnEl) warnEl.classList.remove('hidden');
       }
     })();
     const INITIAL_CUSTOM_MEDIA_MAP = ${safeJson(initialCustomMediaMap)};
     const INITIAL_HIDDEN_DEFAULT_SLOTS = ${safeJson(initialHiddenDefaultSlots)};
+    const MAIN_CATEGORY_TABS = ${serializedMainTabs};
+    const EXTERNAL_MAIN_NAV_LINKS = ${serializedExternalNavLinks};
+    const INITIAL_MANTRA_OVERRIDES = ${serializedInitialOverrides};
+    const INITIAL_TAB_ASSIGNMENTS = ${serializedInitialTabAssignments};
     const PUBLIC_BASE_URL = ${safeJson(publicOrigin)};
     function canReachBackendApi() {
       try {
+        if (IS_HOSTED_MEDIA_MODE) return false;
         if (!PUBLIC_BASE_URL || !window.location) return false;
         if (window.location.protocol === 'file:' || window.location.origin === 'null') return false;
         const isPrivatePreviewHost = /:\\/\\/ais-(?:dev|pre)-[^/]+\\.run\\.app/i.test(PUBLIC_BASE_URL);
@@ -1260,8 +1994,9 @@ ${STANDALONE_TAILWIND_CSS}
     }
     const MEDIA_BLOB_CACHE = {};
     const VIDEO_BLOB_CACHE = MEDIA_BLOB_CACHE;
+    const MEDIA_PATH_BY_URL = {};
     const VIDEO_POSTER_BY_URL = {};
-    const VIDEO_DATAURI_BY_URL = {};
+    const VIDEO_HAS_AUDIO_BY_URL = {};
     function dataUriToBlobUrl(key, dataUri) {
       if (MEDIA_BLOB_CACHE[key]) return MEDIA_BLOB_CACHE[key];
       try {
@@ -1271,24 +2006,116 @@ ${STANDALONE_TAILWIND_CSS}
           const mime = meta.split(';')[0] || 'application/octet-stream';
           const binStr = atob(dataUri.slice(commaIdx + 1));
           const len = binStr.length;
-          const bytes = new Uint8Array(len);
-          for (let i = 0; i < len; i++) bytes[i] = binStr.charCodeAt(i);
-          const blobUrl = URL.createObjectURL(new Blob([bytes], { type: mime }));
-          MEDIA_BLOB_CACHE[key] = blobUrl;
-          if (/^data:video\\//i.test(dataUri)) {
-            VIDEO_DATAURI_BY_URL[blobUrl] = dataUri;
+          if (len > 0) {
+            const bytes = new Uint8Array(len);
+            for (let i = 0; i < len; i++) bytes[i] = binStr.charCodeAt(i);
+            const blobUrl = URL.createObjectURL(new Blob([bytes], { type: mime }));
+            MEDIA_BLOB_CACHE[key] = blobUrl;
+            MEDIA_PATH_BY_URL[blobUrl] = key;
+            return blobUrl;
           }
-          return blobUrl;
         }
       } catch (e) {}
       MEDIA_BLOB_CACHE[key] = dataUri;
+      MEDIA_PATH_BY_URL[dataUri] = key;
       return dataUri;
     }
-    function bindVideoPoster(origPath, resolvedUrl) {
-      if (/SankalpaMain_image_place_6b7e77fc\\.mp4/i.test(origPath)) VIDEO_POSTER_BY_URL[resolvedUrl] = rImg('/deity-art/sankalpa_main_poster.jpg');
-      else if (/Tab08_Annapoorneshwari_Stanza1_45661aeb\\.mp4/i.test(origPath)) VIDEO_POSTER_BY_URL[resolvedUrl] = rImg('/deity-art/tab08_annapoorna_stanza1_poster.jpg');
-      else if (/TAB__06_Stanza_1(?:_clean|_ca94800b)?\\.mp4/i.test(origPath)) VIDEO_POSTER_BY_URL[resolvedUrl] = rImg('/deity-art/tab06_traiyambaka_stanza1_poster.jpg');
+    function resolveInlinePosterDataUri(posterPath) {
+      if (!posterPath) return '';
+      if (IMG_PACK[posterPath]) return IMG_PACK[posterPath];
+      return rImg(posterPath);
     }
+    function bindVideoPoster(origPath, resolvedUrl) {
+      let poster = '';
+      if (/SankalpaMain_image_place_6b7e77fc\\.mp4/i.test(origPath)) {
+        poster = resolveInlinePosterDataUri('/deity-art/sankalpa_main_poster.jpg');
+      } else if (/Tab08_Annapoorneshwari_Stanza1_45661aeb\\.mp4/i.test(origPath)) {
+        poster = resolveInlinePosterDataUri('/deity-art/tab08_annapoorna_stanza1_poster.jpg');
+      } else if (/TAB__06_Stanza_1(?:_clean|_ca94800b)?\\.mp4/i.test(origPath)) {
+        poster = resolveInlinePosterDataUri('/deity-art/tab06_traiyambaka_stanza1_poster.jpg');
+      }
+      if (poster) {
+        VIDEO_POSTER_BY_URL[resolvedUrl] = poster;
+        const vidData = IMG_PACK[origPath];
+        if (vidData) {
+          VIDEO_POSTER_BY_URL[vidData] = poster;
+          VIDEO_HAS_AUDIO_BY_URL[vidData] = true;
+        }
+      }
+      VIDEO_HAS_AUDIO_BY_URL[resolvedUrl] = true;
+    }
+    let HCMM_HOSTED_FAIL_COUNT = 0;
+    let HCMM_HOSTED_FAIL_SHOWN = false;
+    function notifyMissingHostedMedia() {
+      HCMM_HOSTED_FAIL_COUNT += 1;
+      if (HCMM_HOSTED_FAIL_SHOWN) return;
+      const warnEl = document.getElementById('missingMediaPackBanner');
+      if (!warnEl) return;
+      HCMM_HOSTED_FAIL_SHOWN = true;
+      warnEl.textContent = '';
+      const strong = document.createElement('strong');
+      if (IS_HOSTED_MEDIA_MODE) {
+        strong.textContent = 'Media folder not found: ';
+        warnEl.appendChild(strong);
+        warnEl.appendChild(
+          document.createTextNode(
+            'Images and videos could not load from ' +
+              (PUBLIC_BASE_URL || './') +
+              '. Make sure the unzipped deity-art/ and assets/ folders from nitya-pathana-media.zip are uploaded there — or use the Complete All-in-One .html (~40 MB), which embeds all 352 images & 3 videos inside one file.'
+          )
+        );
+      } else {
+        strong.textContent = 'Notice: ';
+        warnEl.appendChild(strong);
+        warnEl.appendChild(
+          document.createTextNode(
+            'Some embedded images or videos could not load. Open or upload the complete downloaded nitya-pathana-complete-2k.html file (~40 MB) directly instead of pasting into a size-limited HTML box.'
+          )
+        );
+      }
+      warnEl.classList.remove('hidden');
+    }
+    function handleSacredVideoError(v) {
+      if (!v) return;
+      const cur = v.currentSrc || v.getAttribute('src') || '';
+      const origPath = v.dataset.origPath || MEDIA_PATH_BY_URL[cur] || '';
+      const fallback = origPath ? (IMG_PACK[origPath] || '') : '';
+      if (v.dataset.dataUriTried !== '1' && fallback && cur !== fallback) {
+        v.dataset.dataUriTried = '1';
+        try {
+          while (v.firstChild) v.removeChild(v.firstChild);
+          const poster = VIDEO_POSTER_BY_URL[fallback] || VIDEO_POSTER_BY_URL[cur];
+          if (poster) v.setAttribute('poster', poster);
+          v.src = fallback;
+          v.load();
+          if (typeof playSacredVideoEl === 'function') playSacredVideoEl(v, false);
+        } catch (e) {}
+        return;
+      }
+      if (IS_HOSTED_MEDIA_MODE || !fallback) {
+        notifyMissingHostedMedia();
+      }
+    }
+    function handleSacredImgError(img) {
+      if (!img) return;
+      const cur = img.currentSrc || img.getAttribute('src') || '';
+      const origPath = img.dataset.origPath || MEDIA_PATH_BY_URL[cur] || '';
+      const fallback = origPath ? (IMG_PACK[origPath] || '') : '';
+      if (img.dataset.dataUriTried !== '1' && fallback && cur !== fallback) {
+        img.dataset.dataUriTried = '1';
+        img.src = fallback;
+        return;
+      }
+      if (IS_HOSTED_MEDIA_MODE || !fallback) {
+        notifyMissingHostedMedia();
+      }
+    }
+    document.addEventListener('error', function(e) {
+      const t = e && e.target;
+      if (!t || !t.tagName) return;
+      if (t.tagName === 'VIDEO') handleSacredVideoError(t);
+      else if (t.tagName === 'IMG') handleSacredImgError(t);
+    }, true);
     function rImg(v) {
       if (typeof v === 'string') {
         if (MEDIA_BLOB_CACHE[v]) {
@@ -1298,10 +2125,7 @@ ${STANDALONE_TAILWIND_CSS}
           const packed = IMG_PACK[v];
           const resolved = dataUriToBlobUrl(v, packed);
           if (/^data:video\\//i.test(packed)) {
-            VIDEO_DATAURI_BY_URL[resolved] = packed;
             bindVideoPoster(v, resolved);
-          } else {
-            delete IMG_PACK[v];
           }
           return resolved;
         }
@@ -1324,6 +2148,8 @@ ${STANDALONE_TAILWIND_CSS}
     }
     const GOOGLE_MAPS_API_KEY = ${safeJson((import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "").trim())};
     const YOGINI_64_VISUALS = rImg(${safeJson(YOGINI_64_STANZA_VISUALS)});
+    const ASHTADASHA_18_VISUALS_JS = rImg(${safeJson(ASHTADASHA_18_VISUALS)});
+    const SHANMUKHA_STANZA_VISUALS_JS = rImg(${safeJson(SHANMUKHA_STANZA_VISUALS)});
     const PILGRIMAGE_CIRCUITS = ${safeJson({
       shaktipeetha: SHAKTI_PEETHA_SITES,
       jyotirlinga: JYOTIRLINGA_SITES,
@@ -1425,6 +2251,7 @@ ${STANDALONE_TAILWIND_CSS}
     const SHANI_KAVACHA_BODY_PORTRAITS = rImg(${safeJson(SHANI_KAVACHA_BODY_PORTRAITS_B64)});
     const SHIVA_MANASA_PORTRAITS = rImg(${safeJson(SHIVA_MANASA_PORTRAITS_B64)});
     const SHIVASHTAKAM_PORTRAITS = rImg(${safeJson(SHIVASHTAKAM_PORTRAITS_B64)});
+    const BILVA_SHIVALINGA_CAROUSEL = rImg(${safeJson(BILVA_SHIVALINGA_CAROUSEL_B64)});
     const MAHISHASURA_MARDINI_STANZA_PORTRAITS = rImg(${safeJson(MAHISHASURA_MARDINI_STANZA_PORTRAITS_B64)});
     const SWARNAGOURI_SHODASHANAMA_PORTRAITS = rImg(${safeJson(SWARNAGOURI_SHODASHANAMA_PORTRAITS_B64)});
     const TRIDEVI_SHIVA_SHAKTI_IMG = rImg(${safeJson(TRIDEVI_SHIVA_SHAKTI_B64)});
@@ -1448,16 +2275,21 @@ ${STANDALONE_TAILWIND_CSS}
     function isVideoMediaSrc(src) {
       if (!src) return false;
       const s = String(src).trim();
-      return /\\.(?:mp4|webm)(?:[?#]|$)/i.test(s) || /^data:video\\//i.test(s) || Boolean(VIDEO_POSTER_BY_URL[s]) || Boolean(VIDEO_DATAURI_BY_URL[s]);
+      const origPath = MEDIA_PATH_BY_URL[s];
+      return /\\.(?:mp4|webm)(?:[?#]|$)/i.test(s)
+        || /^data:video\\//i.test(s)
+        || Boolean(VIDEO_POSTER_BY_URL[s])
+        || Boolean(origPath && IMG_PACK[origPath] && /^data:video\\//i.test(IMG_PACK[origPath]));
     }
     function getVideoPosterSrc(src) {
       if (!src) return src;
       const s = String(src);
       if (VIDEO_POSTER_BY_URL[s]) return VIDEO_POSTER_BY_URL[s];
+      const origPath = MEDIA_PATH_BY_URL[s] || s;
+      if (/SankalpaMain_image_place_6b7e77fc\\.mp4/i.test(origPath)) return resolveInlinePosterDataUri('/deity-art/sankalpa_main_poster.jpg');
+      if (/Tab08_Annapoorneshwari_Stanza1_45661aeb\\.mp4/i.test(origPath)) return resolveInlinePosterDataUri('/deity-art/tab08_annapoorna_stanza1_poster.jpg');
+      if (/TAB__06_Stanza_1(?:_clean|_ca94800b)?\\.mp4/i.test(origPath)) return resolveInlinePosterDataUri('/deity-art/tab06_traiyambaka_stanza1_poster.jpg');
       if (/^data:video\\//i.test(s)) return '';
-      if (/SankalpaMain_image_place_6b7e77fc\\.mp4/i.test(s)) return rImg('/deity-art/sankalpa_main_poster.jpg');
-      if (/Tab08_Annapoorneshwari_Stanza1_45661aeb\\.mp4/i.test(s)) return rImg('/deity-art/tab08_annapoorna_stanza1_poster.jpg');
-      if (/TAB__06_Stanza_1(?:_clean|_ca94800b)?\\.mp4/i.test(s)) return rImg('/deity-art/tab06_traiyambaka_stanza1_poster.jpg');
       return src;
     }
 
@@ -1553,7 +2385,7 @@ ${STANDALONE_TAILWIND_CSS}
         try {
           const natW = img.naturalWidth || img.width || 0;
           const natH = img.naturalHeight || img.height || 0;
-          if (Math.max(natW, natH) >= 900) {
+          if (Math.max(natW, natH) >= 780) {
             crispZoomCache.set(rawSrc, rawSrc);
             flush(rawSrc);
             return;
@@ -1624,31 +2456,8 @@ ${STANDALONE_TAILWIND_CSS}
     }
 
     function enhanceInlineCardImages() {
-      const nodes = Array.prototype.slice.call(document.querySelectorAll('img.inline-crisp-img[data-src]'));
-      let idx = 0;
-      let active = 0;
-      function pump() {
-        while (active < 3 && idx < nodes.length) {
-          const el = nodes[idx++];
-          if (!el || !el.isConnected) continue;
-          const raw = el.getAttribute('data-src');
-          if (!raw) continue;
-          if (crispZoomCache.has(raw)) {
-            const cached = crispZoomCache.get(raw);
-            if (cached && el.getAttribute('src') !== cached) el.setAttribute('src', cached);
-            continue;
-          }
-          active++;
-          enhanceZoomImageAsync(raw, function(url) {
-            active--;
-            if (el.isConnected && url && el.getAttribute('src') !== url) {
-              el.setAttribute('src', url);
-            }
-            pump();
-          });
-        }
-      }
-      pump();
+      // Embedded HD images are already served at crisp resolution; skip redundant background canvas re-decoding on tab switches.
+      // High-res Zoom and 4K UHD download still run enhanceZoomImageAsync / enhance4kZoomImageAsync on demand.
     }
 
     function computeStandaloneZoomMetrics(originRect) {
@@ -1795,31 +2604,33 @@ ${STANDALONE_TAILWIND_CSS}
       const rawSrc = fullPageZoomState.imageSrc;
       const isVid = isVideoMediaSrc(rawSrc);
       const safeImgAttr = escAttr(isVid ? rawSrc : (zoom4kCache.get(rawSrc) || crispZoomCache.get(rawSrc) || rawSrc));
-      const zoomVidDataUri = isVid ? (VIDEO_DATAURI_BY_URL[rawSrc] || '') : '';
-      const zoomVideoSourcesHtml = zoomVidDataUri && zoomVidDataUri !== rawSrc && zoomVidDataUri.length < 1800000
-        ? '<source src="' + safeImgAttr + '" type="video/mp4" /><source src="' + escAttr(zoomVidDataUri) + '" type="video/mp4" />'
-        : '<source src="' + safeImgAttr + '" type="video/mp4" />';
+      const zoomOrigPathAttr = escAttr(MEDIA_PATH_BY_URL[rawSrc] || '');
       const safeTitleAttr = escAttr(fullPageZoomState.title);
       const safePosterAttr = escAttr(getVideoPosterSrc(rawSrc));
       const posterAttrHtml = safePosterAttr ? ' poster="' + safePosterAttr + '"' : '';
+      const zoomHasAudio = isVid && (VIDEO_HAS_AUDIO_BY_URL[rawSrc] !== false);
+      const zoomAudioBtnHtml = zoomHasAudio
+        ? '<button type="button" onclick="toggleSacredVideoAudio(this, event)" title="Unmute / Mute Shloka Audio (ಶ್ಲೋಕ ಧ್ವನಿ)" class="sacred-video-audio-btn absolute top-3 left-3 z-20 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-bold shadow-lg cursor-pointer transition-colors bg-[#9A3412]/90 hover:bg-[#9A3412] text-amber-100 border-amber-300/60">🔇 ಶ್ಲೋಕ ಧ್ವನಿ · Unmute</button>'
+        : '';
       if (mode === 'both' && hasImg && hasAnim) {
         stage.innerHTML = '<div class="w-full h-full grid grid-cols-1 lg:grid-cols-2 gap-2 p-2 items-stretch">'
-          + '<div class="relative w-full h-full rounded-lg border border-amber-500/30 overflow-hidden flex items-center justify-center">'
+          + '<div class="sacred-video-wrap relative w-full h-full rounded-lg border border-amber-500/30 overflow-hidden flex items-center justify-center">'
           + (isVid
-            ? '<video id="fpZoomVideoNode" src="' + safeImgAttr + '"' + posterAttrHtml + ' autoplay loop muted playsinline controls preload="auto" class="w-full h-full object-contain select-none sacred-autoplay-video">' + zoomVideoSourcesHtml + '</video>'
-            : '<img id="fpZoomImgNode" src="' + safeImgAttr + '" alt="' + safeTitleAttr + '" loading="eager" decoding="sync" style="image-rendering:high-quality;" class="w-full h-full object-contain select-none" />')
+            ? '<video id="fpZoomVideoNode" src="' + safeImgAttr + '"' + posterAttrHtml + ' data-orig-path="' + zoomOrigPathAttr + '" onerror="handleSacredVideoError(this)" autoplay loop muted playsinline controls preload="auto" class="w-full h-full object-contain select-none sacred-autoplay-video"></video>' + zoomAudioBtnHtml
+            : '<img id="fpZoomImgNode" src="' + safeImgAttr + '" data-orig-path="' + zoomOrigPathAttr + '" onerror="handleSacredImgError(this)" alt="' + safeTitleAttr + '" loading="eager" decoding="async" style="image-rendering:high-quality;" class="w-full h-full object-contain select-none" />')
           + '</div>'
           + '<div class="w-full h-full bg-[#140E0B] rounded-lg border border-amber-500/30 p-1.5 flex items-center justify-center overflow-hidden fp-anim-box">' + fullPageZoomState.animHtml + '</div>'
           + '</div>';
       } else if (mode === 'animation' && hasAnim) {
         stage.innerHTML = '<div class="w-full h-full flex items-center justify-center p-2 overflow-hidden fp-anim-box">' + fullPageZoomState.animHtml + '</div>';
       } else if (hasImg && isVid) {
-        stage.innerHTML = '<div title="Video Darshan" class="relative w-full h-full flex items-center justify-center overflow-hidden bg-black">'
-          + '<video id="fpZoomVideoNode" src="' + safeImgAttr + '"' + posterAttrHtml + ' autoplay loop muted playsinline controls preload="auto" class="w-full h-full object-contain select-none sacred-autoplay-video">' + zoomVideoSourcesHtml + '</video>'
+        stage.innerHTML = '<div title="Video Darshan" class="sacred-video-wrap relative w-full h-full flex items-center justify-center overflow-hidden bg-black">'
+          + '<video id="fpZoomVideoNode" src="' + safeImgAttr + '"' + posterAttrHtml + ' data-orig-path="' + zoomOrigPathAttr + '" onerror="handleSacredVideoError(this)" autoplay loop muted playsinline controls preload="auto" class="w-full h-full object-contain select-none sacred-autoplay-video"></video>'
+          + zoomAudioBtnHtml
           + '</div>';
       } else if (hasImg) {
         stage.innerHTML = '<div onclick="closeFullPageZoom()" title="Click image to smoothly restore" class="relative w-full h-full flex items-center justify-center overflow-hidden cursor-zoom-out">'
-          + '<img id="fpZoomImgNode" src="' + safeImgAttr + '" alt="' + safeTitleAttr + '" loading="eager" decoding="sync" style="image-rendering:high-quality;" class="w-full h-full object-contain select-none" />'
+          + '<img id="fpZoomImgNode" src="' + safeImgAttr + '" alt="' + safeTitleAttr + '" loading="eager" decoding="async" style="image-rendering:high-quality;" class="w-full h-full object-contain select-none" />'
           + '</div>';
       }
       stage.querySelectorAll('.fp-anim-box svg').forEach(svg => {
@@ -1899,7 +2710,19 @@ ${STANDALONE_TAILWIND_CSS}
           closeImageDownloadLock();
           return;
         }
+        const edMod = document.getElementById('standaloneMantraEditorModal');
+        if (edMod && !edMod.classList.contains('hidden')) {
+          closeStandaloneMantraEditor();
+          return;
+        }
         closeFullPageZoom();
+        return;
+      }
+      if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && lastActiveCarouselSlot && lastActiveCarouselTotal > 1) {
+        var tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        e.preventDefault();
+        stepCustomCarousel(lastActiveCarouselSlot, e.key === 'ArrowLeft' ? -1 : 1, lastActiveCarouselTotal);
       }
     });
 
@@ -2192,6 +3015,42 @@ ${STANDALONE_TAILWIND_CSS}
 
     let _activeAnimCtx = null;
 
+    function syncSacredAudioBtn(v) {
+      if (!v) return;
+      const wrap = v.closest('.sacred-video-wrap');
+      const btn = wrap ? wrap.querySelector('.sacred-video-audio-btn') : null;
+      if (!btn) return;
+      const isMutedNow = Boolean(v.muted || v.volume === 0);
+      if (isMutedNow) {
+        btn.textContent = '🔇 ಶ್ಲೋಕ ಧ್ವನಿ · Unmute';
+        btn.className = 'sacred-video-audio-btn absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-bold shadow-lg cursor-pointer transition-colors bg-[#9A3412]/90 hover:bg-[#9A3412] text-amber-100 border-amber-300/60';
+      } else {
+        btn.textContent = '🔊 Audio ON';
+        btn.className = 'sacred-video-audio-btn absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-bold shadow-lg cursor-pointer transition-colors bg-emerald-800/90 hover:bg-emerald-700 text-emerald-100 border-emerald-300/60';
+      }
+    }
+
+    function toggleSacredVideoAudio(btn, e) {
+      if (e && e.stopPropagation) e.stopPropagation();
+      const wrap = btn ? btn.closest('.sacred-video-wrap') : null;
+      const v = wrap ? wrap.querySelector('video') : null;
+      if (!v) return;
+      const nextMuted = !(v.muted || v.volume === 0);
+      v.muted = nextMuted;
+      v.defaultMuted = nextMuted;
+      if (!nextMuted) {
+        v.removeAttribute('muted');
+        v.volume = 1;
+        if (v.paused) {
+          const p = v.play();
+          if (p && typeof p.catch === 'function') p.catch(function() {});
+        }
+      } else {
+        v.setAttribute('muted', '');
+      }
+      syncSacredAudioBtn(v);
+    }
+
     function playSacredVideoEl(v, allowUnmute) {
       if (!v) return;
       const wrap = v.closest('.sacred-video-wrap');
@@ -2205,16 +3064,22 @@ ${STANDALONE_TAILWIND_CSS}
         v.setAttribute('muted', '');
       } else {
         v.muted = false;
+        v.defaultMuted = false;
+        v.removeAttribute('muted');
+        v.volume = 1;
       }
+      syncSacredAudioBtn(v);
       const p = v.play();
       if (p && typeof p.then === 'function') {
         p.then(function() {
           if (playOverlay) playOverlay.classList.add('hidden');
+          syncSacredAudioBtn(v);
         }).catch(function() {
           if (allowUnmute) {
             v.muted = true;
             v.defaultMuted = true;
             v.setAttribute('muted', '');
+            syncSacredAudioBtn(v);
             const p2 = v.play();
             if (p2 && typeof p2.then === 'function') {
               p2.then(function() { if (playOverlay) playOverlay.classList.add('hidden'); })
@@ -2240,15 +3105,8 @@ ${STANDALONE_TAILWIND_CSS}
           v.addEventListener('playing', function() { if (playOverlay) playOverlay.classList.add('hidden'); });
           v.addEventListener('pause', function() { if (playOverlay) playOverlay.classList.remove('hidden'); });
           v.addEventListener('ended', function() { if (playOverlay) playOverlay.classList.remove('hidden'); });
-          v.addEventListener('error', function() {
-            const cur = v.currentSrc || v.getAttribute('src') || '';
-            if (!v.dataset.dataUriTried && VIDEO_DATAURI_BY_URL[cur]) {
-              v.dataset.dataUriTried = '1';
-              v.src = VIDEO_DATAURI_BY_URL[cur];
-              v.load();
-              playSacredVideoEl(v, false);
-            }
-          });
+          v.addEventListener('volumechange', function() { syncSacredAudioBtn(v); });
+          v.addEventListener('error', function() { handleSacredVideoError(v); });
           v.addEventListener('canplay', function() {
             if (v.paused) playSacredVideoEl(v, false);
           });
@@ -2259,6 +3117,7 @@ ${STANDALONE_TAILWIND_CSS}
             }
           });
         }
+        syncSacredAudioBtn(v);
         if (v.paused) {
           playSacredVideoEl(v, false);
         } else if (playOverlay) {
@@ -2293,20 +3152,22 @@ ${STANDALONE_TAILWIND_CSS}
       const tAttr = escAttr(alt || 'Deity Darshan');
       const subAttr = escAttr(subLabel || '');
 
-      const rawVidDataUri = isVid ? (VIDEO_DATAURI_BY_URL[safeSrc] || '') : '';
-      const videoSourcesHtml = rawVidDataUri && rawVidDataUri !== safeSrc && rawVidDataUri.length < 1800000
-        ? '<source src="' + sAttr + '" type="video/mp4" /><source src="' + escAttr(rawVidDataUri) + '" type="video/mp4" />'
-        : '<source src="' + sAttr + '" type="video/mp4" />';
+      const origPathAttr = escAttr(MEDIA_PATH_BY_URL[safeSrc] || '');
+      const vidHasAudio = isVid && (VIDEO_HAS_AUDIO_BY_URL[safeSrc] !== false);
+      const vidAudioBtnHtml = vidHasAudio
+        ? '<button type="button" onclick="toggleSacredVideoAudio(this, event)" title="Unmute / Mute Shloka Audio (ಶ್ಲೋಕ ಧ್ವನಿ ಕೇಳಿ)" class="sacred-video-audio-btn absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-bold shadow-lg cursor-pointer transition-colors bg-[#9A3412]/90 hover:bg-[#9A3412] text-amber-100 border-amber-300/60">🔇 ಶ್ಲೋಕ ಧ್ವನಿ · Unmute</button>'
+        : '';
 
       const videoBoxHtml = '<div class="sacred-video-wrap relative w-full h-full flex items-center justify-center">'
-        + '<video src="' + sAttr + '"' + posterHtml + ' autoplay loop muted playsinline controls preload="auto" data-src="' + sAttr + '" data-title="' + escAttr(subLabel || alt) + '" data-sub="' + subAttr + '" data-base-cls="' + baseCls + '" title="ದಿವ್ಯ ದರ್ಶನ ವಿಡಿಯೋ · Click Play or Zoom for 16:9 Screen Size" class="' + baseCls + ' sacred-autoplay-video">' + videoSourcesHtml + '</video>'
-        + '<button type="button" onclick="playSacredVideoFromBtn(this, event)" title="Play Sacred Animation" class="sacred-video-play-btn absolute inset-0 m-auto w-14 h-14 rounded-full bg-[#9A3412]/90 hover:bg-[#9A3412] text-white border-2 border-amber-300/80 shadow-xl flex items-center justify-center text-xl cursor-pointer transition-transform hover:scale-105 z-10">▶</button>'
+        + '<video src="' + sAttr + '"' + posterHtml + ' autoplay loop muted playsinline controls preload="auto" data-orig-path="' + origPathAttr + '" data-src="' + sAttr + '" data-title="' + escAttr(subLabel || alt) + '" data-sub="' + subAttr + '" data-base-cls="' + baseCls + '" onerror="handleSacredVideoError(this)" title="ದಿವ್ಯ ದರ್ಶನ ವಿಡಿಯೋ · Click Play or Unmute for Shloka Audio" class="' + baseCls + ' sacred-autoplay-video"></video>'
+        + vidAudioBtnHtml
+        + '<button type="button" onclick="playSacredVideoFromBtn(this, event)" title="Play Sacred Animation with Shloka Audio" class="sacred-video-play-btn absolute inset-0 m-auto w-14 h-14 rounded-full bg-[#9A3412]/90 hover:bg-[#9A3412] text-white border-2 border-amber-300/80 shadow-xl flex items-center justify-center text-xl cursor-pointer transition-transform hover:scale-105 z-10">▶</button>'
         + '</div>';
 
       if (mode === 'hero') {
         const heroMediaHtml = isVid
           ? videoBoxHtml
-          : '<img src="' + dAttr + '" alt="' + tAttr + '" data-src="' + sAttr + '" data-title="' + escAttr(subLabel || alt) + '" data-sub="' + subAttr + '" data-base-cls="' + baseCls + '" onclick="toggleInlineZoom(this, event)" loading="eager" decoding="sync" style="image-rendering:high-quality;" title="16:9 4K ದರ್ಶನಕ್ಕೆ ಕ್ಲಿಕ್ ಮಾಡಿ (Click to Enlarge to 16:9 Screen Size)" class="' + baseCls + ' inline-crisp-img cursor-zoom-in" />';
+          : '<img src="' + dAttr + '" alt="' + tAttr + '" data-orig-path="' + origPathAttr + '" data-src="' + sAttr + '" data-title="' + escAttr(subLabel || alt) + '" data-sub="' + subAttr + '" data-base-cls="' + baseCls + '" onclick="toggleInlineZoom(this, event)" onerror="handleSacredImgError(this)" loading="eager" decoding="async" style="image-rendering:high-quality;" title="16:9 4K ದರ್ಶನಕ್ಕೆ ಕ್ಲಿಕ್ ಮಾಡಿ (Click to Enlarge to 16:9 Screen Size)" class="' + baseCls + ' inline-crisp-img cursor-zoom-in" />';
         return '<div class="w-full overflow-hidden bg-[#140E0B]">'
           + '<div class="' + wrapCls + ' img-card-wrap" data-zoomed="false" data-hero="true">'
           + heroMediaHtml
@@ -2321,7 +3182,7 @@ ${STANDALONE_TAILWIND_CSS}
 
       const stdMediaHtml = isVid
         ? videoBoxHtml
-        : '<img src="' + dAttr + '" alt="' + tAttr + '" data-src="' + sAttr + '" data-title="' + escAttr(subLabel || alt) + '" data-sub="' + subAttr + '" data-base-cls="' + baseCls + '" onclick="toggleInlineZoom(this, event)" decoding="sync" style="image-rendering:high-quality;" title="16:9 4K ದರ್ಶನಕ್ಕೆ ಕ್ಲಿಕ್ ಮಾಡಿ (Click to Enlarge to 16:9 Screen Size)" class="' + baseCls + ' inline-crisp-img cursor-zoom-in" />';
+        : '<img src="' + dAttr + '" alt="' + tAttr + '" data-orig-path="' + origPathAttr + '" data-src="' + sAttr + '" data-title="' + escAttr(subLabel || alt) + '" data-sub="' + subAttr + '" data-base-cls="' + baseCls + '" onclick="toggleInlineZoom(this, event)" onerror="handleSacredImgError(this)" loading="eager" decoding="async" style="image-rendering:high-quality;" title="16:9 4K ದರ್ಶನಕ್ಕೆ ಕ್ಲಿಕ್ ಮಾಡಿ (Click to Enlarge to 16:9 Screen Size)" class="' + baseCls + ' inline-crisp-img cursor-zoom-in" />';
 
       return '<div class="relative bg-[#140E0B] flex flex-col items-stretch justify-center overflow-hidden">'
         + '<div class="' + wrapCls + ' img-card-wrap" data-zoomed="false">'
@@ -2514,12 +3375,125 @@ ${STANDALONE_TAILWIND_CSS}
     let selectedLang = 'kn';
     let sankalpaLang = 'kn';
     let deityFilter = 'all';
+    let activeMainTabId = MAIN_CATEGORY_TABS[0]?.id || 'sankalpa';
     let activeMantraId = MANTRAS[0]?.id || '';
     let fontScale = 'large';
     let isMeaningExpanded = false;
     let allStanzasExpanded = false;
     let expandedStanzas = {};
     let bhavaniRecension = 'na';
+    let lastActiveCarouselSlot = '';
+    let lastActiveCarouselTotal = 0;
+
+    const STANDALONE_BUILD_ID = 'v56-low-mem-multiline';
+    let MANTRA_OVERRIDES = Object.assign({}, INITIAL_MANTRA_OVERRIDES || {});
+    let SAVED_TAB_ASSIGNMENTS = INITIAL_TAB_ASSIGNMENTS ? Object.assign({}, INITIAL_TAB_ASSIGNMENTS) : null;
+    try {
+      const prevBuildId = localStorage.getItem('nitya_pathana_build_id');
+      if (prevBuildId !== STANDALONE_BUILD_ID) {
+        // Clear stale local tab/mantra overrides from older pasted HTML versions so new updates always appear immediately
+        localStorage.removeItem('nitya_pathana_mantra_overrides_v1');
+        localStorage.removeItem('nitya_pathana_tab_assignments_v1');
+        localStorage.setItem('nitya_pathana_build_id', STANDALONE_BUILD_ID);
+      } else {
+        const ov = JSON.parse(localStorage.getItem('nitya_pathana_mantra_overrides_v1') || 'null');
+        if (ov && typeof ov === 'object') MANTRA_OVERRIDES = Object.assign({}, MANTRA_OVERRIDES, ov);
+        const ta = JSON.parse(localStorage.getItem('nitya_pathana_tab_assignments_v1') || 'null');
+        if (ta && typeof ta === 'object') SAVED_TAB_ASSIGNMENTS = ta;
+      }
+    } catch (e) {}
+
+    function stripLeadingOrderMarker(rawTitle) {
+      return String(rawTitle || '').replace(/^\\s*#\\s*\\d+\\s*[·.:–—-]?\\s*/, '').trim();
+    }
+
+    function getMainTabLabel(tab) {
+      if (!tab) return '';
+      if (selectedLang === 'en') return tab.labelEn;
+      if (selectedLang === 'kn' || selectedLang === 'tcy') return tab.labelKn;
+      if (selectedLang === 'sa') return tab.labelSa || transliterateFromKannada(tab.labelKn, selectedLang);
+      if (DEVANAGARI_LANGS.has(selectedLang)) return tab.labelHi || tab.labelSa || transliterateFromKannada(tab.labelKn, selectedLang);
+      return transliterateFromKannada(tab.labelKn, selectedLang);
+    }
+
+    function getNavBarLabels() {
+      if (selectedLang === 'en') {
+        return { prev: 'Previous Mantra', current: 'Present Mantra', next: 'Next Mantra', firstMantra: 'First Mantra', lastMantra: 'Last Mantra' };
+      }
+      if (selectedLang === 'sa') {
+        return { prev: 'पूर्व मन्त्रः', current: 'वर्तमान मन्त्रः', next: 'अग्रिम मन्त्रः', firstMantra: 'प्रथम मन्त्रः', lastMantra: 'अन्तिम मन्त्रः' };
+      }
+      if (DEVANAGARI_LANGS.has(selectedLang)) {
+        return { prev: 'पिछला मंत्र', current: 'वर्तमान मंत्र', next: 'अगला मंत्र', firstMantra: 'प्रथम मंत्र', lastMantra: 'अंतिम मंत्र' };
+      }
+      if (selectedLang === 'kn' || selectedLang === 'tcy') {
+        return { prev: 'ಹಿಂದಿನ ಮಂತ್ರ', current: 'ಪ್ರಸ್ತುತ ಮಂತ್ರ', next: 'ಮುಂದಿನ ಮಂತ್ರ', firstMantra: 'ಮೊದಲ ಮಂತ್ರ', lastMantra: 'ಕೊನೆಯ ಮಂತ್ರ' };
+      }
+      return {
+        prev: transliterateFromKannada('ಹಿಂದಿನ ಮಂತ್ರ', selectedLang),
+        current: transliterateFromKannada('ಪ್ರಸ್ತುತ ಮಂತ್ರ', selectedLang),
+        next: transliterateFromKannada('ಮುಂದಿನ ಮಂತ್ರ', selectedLang),
+        firstMantra: transliterateFromKannada('ಮೊದಲ ಮಂತ್ರ', selectedLang),
+        lastMantra: transliterateFromKannada('ಕೊನೆಯ ಮಂತ್ರ', selectedLang)
+      };
+    }
+
+    function mainTabHeroSlotKey(tabId) {
+      const safe = String(tabId || 'tab').toLowerCase().replace(/[^a-z0-9_-]/g, '-').slice(0, 64);
+      return 'maintab-' + safe + '__hero';
+    }
+
+    function getEffectiveMantra(m) {
+      if (!m) return m;
+      const ov = MANTRA_OVERRIDES[m.id];
+      if (!ov || typeof ov !== 'object') return m;
+      return Object.assign({}, m, ov);
+    }
+
+    function getEffectiveMantras() {
+      return MANTRAS.map(getEffectiveMantra);
+    }
+
+    function getEffectiveTabAssignments() {
+      const list = getEffectiveMantras();
+      const byOrder = {};
+      const validIds = {};
+      list.forEach(function(m) {
+        byOrder[m.orderNumber] = m;
+        validIds[m.id] = true;
+      });
+      const result = {};
+      MAIN_CATEGORY_TABS.forEach(function(tab) {
+        const rawSaved = SAVED_TAB_ASSIGNMENTS && Array.isArray(SAVED_TAB_ASSIGNMENTS[tab.id]) ? SAVED_TAB_ASSIGNMENTS[tab.id] : null;
+        if (rawSaved) {
+          const seen = {};
+          const cleaned = [];
+          rawSaved.forEach(function(id) {
+            if (typeof id === 'string' && validIds[id] && !seen[id]) {
+              seen[id] = true;
+              cleaned.push(id);
+            }
+          });
+          result[tab.id] = cleaned;
+        } else {
+          const ids = [];
+          (tab.defaultOrderNumbers || []).forEach(function(num) {
+            if (byOrder[num]) ids.push(byOrder[num].id);
+          });
+          result[tab.id] = ids;
+        }
+      });
+      return result;
+    }
+
+    function findMainTabsForMantra(mantraId, assignments) {
+      const matched = [];
+      MAIN_CATEGORY_TABS.forEach(function(tab) {
+        const arr = assignments[tab.id];
+        if (Array.isArray(arr) && arr.indexOf(mantraId) !== -1) matched.push(tab.id);
+      });
+      return matched;
+    }
 
     function mergeOfflineLocalMediaState() {
       try {
@@ -2566,39 +3540,74 @@ ${STANDALONE_TAILWIND_CSS}
 
     function stepCustomCarousel(slotKey, delta, totalSlides) {
       if (!slotKey || totalSlides <= 1) return;
+      lastActiveCarouselSlot = slotKey;
+      lastActiveCarouselTotal = totalSlides;
       const cur = Number(customMediaSlideIdx[slotKey] || 0);
       customMediaSlideIdx[slotKey] = (cur + delta + totalSlides) % totalSlides;
-      renderRightWorkspace();
+      renderAll();
     }
 
     function setCustomCarouselSlide(slotKey, idx) {
+      lastActiveCarouselSlot = slotKey;
       customMediaSlideIdx[slotKey] = Math.max(0, Number(idx || 0));
-      renderRightWorkspace();
+      renderAll();
     }
 
-    function wrapCarouselSlotHtml(slotKey, slotLabel, cardMode, defaultInnerHtml) {
+    let carouselTouchStartX = 0;
+    function onCarouselTouchStart(e) {
+      if (e && e.touches && e.touches[0]) carouselTouchStartX = e.touches[0].clientX;
+    }
+    function onCarouselTouchEnd(e, slotKey, totalSlides) {
+      if (!e || !e.changedTouches || !e.changedTouches[0] || totalSlides <= 1) return;
+      const dx = e.changedTouches[0].clientX - carouselTouchStartX;
+      if (Math.abs(dx) > 42) {
+        stepCustomCarousel(slotKey, dx < 0 ? 1 : -1, totalSlides);
+      }
+    }
+
+    function wrapCarouselSlotHtml(slotKey, slotLabel, cardMode, defaultInnerHtml, opts) {
+      const options = opts || {};
+      const hasBuiltInDefault = options.hasBuiltInDefault !== false;
+      const hideEmptyShell = Boolean(options.hideEmptyShell);
+      const builtInSlides = Array.isArray(options.builtInSlides) ? options.builtInSlides : [];
       const list = Array.isArray(CUSTOM_MEDIA_MAP[slotKey]) ? CUSTOM_MEDIA_MAP[slotKey] : [];
-      const isDefaultHidden = Boolean(HIDDEN_DEFAULT_SLOTS[slotKey]) && !(String(slotKey || '').indexOf('sankalpa-mantra__stanza__') === 0 && list.length === 0);
-      const hasDefaultSlide = !isDefaultHidden;
-      const totalSlides = (hasDefaultSlide ? 1 : 0) + list.length;
+      const isDefaultHidden = !hasBuiltInDefault || (Boolean(HIDDEN_DEFAULT_SLOTS[slotKey]) && !(String(slotKey || '').indexOf('sankalpa-mantra__stanza__') === 0 && list.length === 0));
+      const hasDefaultSlide = hasBuiltInDefault && !isDefaultHidden;
+      const builtInCount = hasDefaultSlide ? (builtInSlides.length > 0 ? builtInSlides.length : 1) : 0;
+      const totalSlides = builtInCount + list.length;
       const curIdx = totalSlides === 0 ? 0 : Math.min(totalSlides - 1, Math.max(0, Number(customMediaSlideIdx[slotKey] || 0)));
       const sKeyAttr = escAttr(slotKey);
       const sLblAttr = escAttr(slotLabel || 'Deity Darshan');
+
+      if (totalSlides === 0 && hideEmptyShell && !customMediaAdminToken) {
+        return '';
+      }
+
+      if (totalSlides > 1) {
+        lastActiveCarouselSlot = slotKey;
+        lastActiveCarouselTotal = totalSlides;
+      }
 
       let activeHtml = '';
       let activeCustomItem = null;
       if (totalSlides === 0) {
         activeHtml = '<div class="p-6 bg-[#140E0B] text-center text-stone-300 space-y-2.5">'
-          + '<div class="text-xs font-medium text-amber-200">ಮೂಲ ಚಿತ್ರ/ಅನಿಮೇಷನ್ ಮರೆಮಾಡಲಾಗಿದೆ · Default visual hidden for this slot</div>'
+          + '<div class="text-xs font-medium text-amber-200">' + (hasBuiltInDefault ? 'Default visual hidden for this slot' : 'No images added to this header slot yet') + '</div>'
           + (customMediaAdminToken ? '<div class="flex flex-wrap items-center justify-center gap-2">'
-          + '<button type="button" data-slot-key="' + sKeyAttr + '" onclick="event.stopPropagation(); toggleStandaloneDefaultHidden(this.getAttribute(\\'data-slot-key\\'), false);" class="px-3 py-1.5 rounded-lg bg-amber-900/60 hover:bg-amber-800 text-amber-100 border border-amber-500/40 text-xs font-semibold cursor-pointer">↺ ಮೂಲ ಮರುಸ್ಥಾಪಿಸಿ (Restore Default)</button>'
-          + '<button type="button" data-slot-key="' + sKeyAttr + '" data-slot-label="' + sLblAttr + '" onclick="event.stopPropagation(); openCustomMediaAdminFromEl(this);" class="px-3 py-1.5 rounded-lg bg-[#9A3412] hover:bg-[#7C2D12] text-white text-xs font-semibold cursor-pointer">+ ಚಿತ್ರ / ವಿಡಿಯೋ ಸೇರಿಸಿ</button>'
+          + (hasBuiltInDefault ? '<button type="button" data-slot-key="' + sKeyAttr + '" onclick="event.stopPropagation(); toggleStandaloneDefaultHidden(this.getAttribute(\\'data-slot-key\\'), false);" class="px-3 py-1.5 rounded-lg bg-amber-900/60 hover:bg-amber-800 text-amber-100 border border-amber-500/40 text-xs font-semibold cursor-pointer">↺ Restore Default</button>' : '')
+          + '<button type="button" data-slot-key="' + sKeyAttr + '" data-slot-label="' + sLblAttr + '" onclick="event.stopPropagation(); openCustomMediaAdminFromEl(this);" class="px-3 py-1.5 rounded-lg bg-[#9A3412] hover:bg-[#7C2D12] text-white text-xs font-semibold cursor-pointer">+ Add Image</button>'
           + '</div>' : '')
           + '</div>';
-      } else if (hasDefaultSlide && curIdx === 0) {
-        activeHtml = defaultInnerHtml;
+      } else if (hasDefaultSlide && curIdx < builtInCount) {
+        if (builtInSlides.length > 0) {
+          const bSlide = builtInSlides[curIdx] || builtInSlides[0];
+          activeHtml = imgCardHtml(rImg(bSlide.src), bSlide.alt || bSlide.titleKn || slotLabel, cardMode === 'hero' ? 'hero' : 'default', bSlide.titleKn || '')
+            + (bSlide.titleKn || bSlide.subtitleKn ? '<div class="px-4 py-2 bg-[#1A120E] border-t border-amber-500/20 text-center"><div class="text-xs font-semibold text-amber-200 font-serif-sacred">' + escAttr(bSlide.titleKn || '') + '</div>' + (bSlide.subtitleKn ? '<div class="text-[11px] text-stone-300 mt-0.5">' + escAttr(bSlide.subtitleKn) + '</div>' : '') + '</div>' : '');
+        } else {
+          activeHtml = defaultInnerHtml;
+        }
       } else {
-        const customIdx = hasDefaultSlide ? (curIdx - 1) : curIdx;
+        const customIdx = curIdx - builtInCount;
         const item = list[customIdx] || list[0];
         activeCustomItem = item;
         const imgUrl = rImg(item.url);
@@ -2607,42 +3616,47 @@ ${STANDALONE_TAILWIND_CSS}
       }
 
       const arrowsHtml = totalSlides > 1
-        ? '<button type="button" onclick="event.stopPropagation(); stepCustomCarousel(\\'' + sKeyAttr + '\\', -1, ' + totalSlides + ');" title="ಹಿಂದಿನ ಚಿತ್ರ / Previous" class="hcmm-carousel-btn" style="left:0.625rem;">‹</button>'
-          + '<button type="button" onclick="event.stopPropagation(); stepCustomCarousel(\\'' + sKeyAttr + '\\', 1, ' + totalSlides + ');" title="ಮುಂದಿನ ಚಿತ್ರ / Next" class="hcmm-carousel-btn" style="right:0.625rem;">›</button>'
+        ? '<button type="button" onclick="event.stopPropagation(); stepCustomCarousel(\\'' + sKeyAttr + '\\', -1, ' + totalSlides + ');" title="Previous" aria-label="Previous image" class="hcmm-carousel-btn" style="left:0.625rem;">‹</button>'
+          + '<button type="button" onclick="event.stopPropagation(); stepCustomCarousel(\\'' + sKeyAttr + '\\', 1, ' + totalSlides + ');" title="Next" aria-label="Next image" class="hcmm-carousel-btn" style="right:0.625rem;">›</button>'
         : '';
 
       const dotsHtml = totalSlides > 1
         ? Array.from({ length: totalSlides }, function(_, i) {
             const act = i === curIdx;
-            const txt = (hasDefaultSlide && i === 0) ? 'ಮೂಲ' : ('#' + (hasDefaultSlide ? i : (i + 1)));
-            return '<button type="button" onclick="event.stopPropagation(); setCustomCarouselSlide(\\'' + sKeyAttr + '\\', ' + i + ');" class="px-2 py-0.5 rounded-md text-[10px] font-semibold cursor-pointer ' + (act ? 'bg-[#9A3412] text-white' : 'bg-stone-800 text-stone-300 hover:bg-stone-700') + '">' + txt + '</button>';
+            return '<button type="button" aria-label="Slide ' + (i + 1) + '" onclick="event.stopPropagation(); setCustomCarouselSlide(\\'' + sKeyAttr + '\\', ' + i + ');" class="hcmm-dot-btn ' + (act ? 'active' : '') + '"></button>';
           }).join('')
-        : '<span class="text-[10px] text-stone-400">' + (hasDefaultSlide ? 'ಮೂಲ ದರ್ಶನ / Default' : (list.length > 0 ? 'ಕಸ್ಟಮ್ ದರ್ಶನ / Custom Media' : 'ಚಿತ್ರ ಮರೆಮಾಡಲಾಗಿದೆ')) + '</span>';
+          + '<span class="text-[10.5px] font-mono text-amber-200/90 ml-1.5">' + (curIdx + 1) + ' / ' + totalSlides + '</span>'
+        : '';
 
-      let quickActionBtns = '';
+      let adminControlsHtml = '';
       if (customMediaAdminToken) {
-        if (hasDefaultSlide && curIdx === 0) {
-          quickActionBtns += '<button type="button" data-slot-key="' + sKeyAttr + '" onclick="event.stopPropagation(); toggleStandaloneDefaultHidden(this.getAttribute(\\'data-slot-key\\'), true);" class="px-2 py-1 rounded-lg bg-red-950/80 hover:bg-red-800 text-red-200 border border-red-500/40 text-[10.5px] font-semibold cursor-pointer">👁️‍🗨️ ಮೂಲ ತೆಗೆಯಿರಿ</button>';
-        } else if (isDefaultHidden) {
-          quickActionBtns += '<button type="button" data-slot-key="' + sKeyAttr + '" onclick="event.stopPropagation(); toggleStandaloneDefaultHidden(this.getAttribute(\\'data-slot-key\\'), false);" class="px-2 py-1 rounded-lg bg-amber-950/70 hover:bg-amber-800 text-amber-200 border border-amber-500/40 text-[10.5px] font-semibold cursor-pointer">↺ ಮೂಲ ತೋರಿಸಿ</button>';
+        const customIdx = activeCustomItem ? (hasDefaultSlide ? curIdx - 1 : curIdx) : -1;
+        let btns = '';
+        if (activeCustomItem && list.length > 1) {
+          btns += '<button type="button" ' + (customIdx <= 0 ? 'disabled' : '') + ' data-slot-key="' + sKeyAttr + '" data-img-id="' + escAttr(activeCustomItem.id) + '" onclick="event.stopPropagation(); reorderStandaloneMediaImage(this.getAttribute(\\'data-slot-key\\'), this.getAttribute(\\'data-img-id\\'), \\'left\\');" class="px-1.5 py-1 rounded-md bg-stone-800 hover:bg-stone-700 disabled:opacity-40 text-amber-100 text-[10.5px] font-semibold cursor-pointer">←</button>';
+          btns += '<button type="button" ' + (customIdx >= list.length - 1 ? 'disabled' : '') + ' data-slot-key="' + sKeyAttr + '" data-img-id="' + escAttr(activeCustomItem.id) + '" onclick="event.stopPropagation(); reorderStandaloneMediaImage(this.getAttribute(\\'data-slot-key\\'), this.getAttribute(\\'data-img-id\\'), \\'right\\');" class="px-1.5 py-1 rounded-md bg-stone-800 hover:bg-stone-700 disabled:opacity-40 text-amber-100 text-[10.5px] font-semibold cursor-pointer">→</button>';
+        }
+        if (hasBuiltInDefault && hasDefaultSlide && curIdx === 0) {
+          btns += '<button type="button" data-slot-key="' + sKeyAttr + '" onclick="event.stopPropagation(); toggleStandaloneDefaultHidden(this.getAttribute(\\'data-slot-key\\'), true);" class="px-2 py-1 rounded-lg bg-red-950/80 hover:bg-red-800 text-red-200 border border-red-500/40 text-[10.5px] font-semibold cursor-pointer">Hide Default</button>';
+        } else if (hasBuiltInDefault && isDefaultHidden) {
+          btns += '<button type="button" data-slot-key="' + sKeyAttr + '" onclick="event.stopPropagation(); toggleStandaloneDefaultHidden(this.getAttribute(\\'data-slot-key\\'), false);" class="px-2 py-1 rounded-lg bg-amber-950/70 hover:bg-amber-800 text-amber-200 border border-amber-500/40 text-[10.5px] font-semibold cursor-pointer">↺ Restore Default</button>';
         }
         if (activeCustomItem) {
-          quickActionBtns += '<button type="button" data-slot-key="' + sKeyAttr + '" data-img-id="' + escAttr(activeCustomItem.id) + '" onclick="event.stopPropagation(); removeStandaloneMediaImage(this.getAttribute(\\'data-slot-key\\'), this.getAttribute(\\'data-img-id\\'));" class="px-2 py-1 rounded-lg bg-red-900/90 hover:bg-red-700 text-white text-[10.5px] font-semibold cursor-pointer">🗑 ಅಳಿಸಿ</button>';
+          btns += '<button type="button" data-slot-key="' + sKeyAttr + '" data-img-id="' + escAttr(activeCustomItem.id) + '" onclick="event.stopPropagation(); removeStandaloneMediaImage(this.getAttribute(\\'data-slot-key\\'), this.getAttribute(\\'data-img-id\\'));" class="px-2 py-1 rounded-lg bg-red-900/90 hover:bg-red-700 text-white text-[10.5px] font-semibold cursor-pointer">🗑 Remove</button>';
         }
+        const addLbl = list.length > 0 ? ('+ Add / Manage (' + list.length + ')') : '+ Add Image';
+        btns += '<button type="button" data-slot-key="' + sKeyAttr + '" data-slot-label="' + sLblAttr + '" onclick="event.stopPropagation(); openCustomMediaAdminFromEl(this);" class="px-2.5 py-1 rounded-lg border text-[10.5px] font-semibold cursor-pointer bg-[#9A3412] text-white border-amber-400/50">' + addLbl + '</button>';
+        adminControlsHtml = '<div class="flex flex-wrap items-center gap-1.5">' + btns + '</div>';
       }
 
-      const adminBtnLabel = list.length > 0
-        ? ('🖼️ ನಿರ್ವಹಿಸಿ (' + list.length + ')')
-        : '🖼️ + ಚಿತ್ರ/ವಿಡಿಯೋ ಸೇರಿಸಿ';
+      const showBottomStrip = totalSlides > 1 || Boolean(customMediaAdminToken);
+      const bottomBarHtml = showBottomStrip
+        ? '<div class="hcmm-carousel-bar"><div class="flex flex-wrap items-center gap-1.5">' + dotsHtml + '</div>' + adminControlsHtml + '</div>'
+        : '';
 
-      return '<div class="relative w-full bg-[#140E0B]">'
+      return '<div class="relative w-full bg-[#140E0B]" ontouchstart="onCarouselTouchStart(event)" ontouchend="onCarouselTouchEnd(event, \\'' + sKeyAttr + '\\', ' + totalSlides + ')" onmouseenter="if(' + totalSlides + ' > 1){lastActiveCarouselSlot=\\'' + sKeyAttr + '\\'; lastActiveCarouselTotal=' + totalSlides + ';}">'
         + '<div class="relative w-full">' + activeHtml + arrowsHtml + '</div>'
-        + '<div class="hcmm-carousel-bar">'
-        + '<div class="flex flex-wrap items-center gap-1">' + dotsHtml + '</div>'
-        + '<div class="flex flex-wrap items-center gap-1.5">' + quickActionBtns
-        + '<button type="button" data-slot-key="' + sKeyAttr + '" data-slot-label="' + sLblAttr + '" onclick="event.stopPropagation(); openCustomMediaAdminFromEl(this);" class="px-2.5 py-1 rounded-lg border text-[10.5px] font-semibold cursor-pointer ' + (customMediaAdminToken ? 'bg-[#9A3412] text-white border-amber-400/50' : 'bg-black/70 hover:bg-[#9A3412] text-amber-200 hover:text-white border-amber-500/35') + '">' + adminBtnLabel + '</button>'
-        + '</div>'
-        + '</div>'
+        + bottomBarHtml
         + '</div>';
     }
 
@@ -2760,6 +3774,7 @@ ${STANDALONE_TAILWIND_CSS}
     let sankalpaGeoMapMode = 'jambudweepa';
     let sankalpaGeoReciting = false;
     let sankalpaGeoTimer = null;
+    let sankalpaGeoRunId = 0;
 
     function buildSankalpaGeoSvgInner(stageIdx, displayedImgUrl, isFullPage) {
       const st = SANKALPA_GEO_STAGES_JS[stageIdx] || SANKALPA_GEO_STAGES_JS[0];
@@ -2847,10 +3862,17 @@ ${STANDALONE_TAILWIND_CSS}
       if (bBtn) bBtn.className = disp === riversDakshin ? 'px-1.5 py-0.5 rounded text-[10px] font-semibold cursor-pointer bg-amber-500 text-stone-950' : 'px-1.5 py-0.5 rounded text-[10px] font-semibold cursor-pointer bg-stone-800 text-amber-200';
       const recBtn = document.getElementById('sankalpaGeoReciteBtn');
       if (recBtn) {
-        recBtn.textContent = sankalpaGeoReciting ? '⏹ ನಿಲ್ಲಿಸಿ' : '🔊 ಭೂಗೋಳ ಪಠಣ (Recite & Highlight)';
+        recBtn.textContent = sankalpaGeoReciting ? '⏹ ನಿಲ್ಲಿಸಿ (Stop)' : '🔊 ಭೂಗೋಳ ಪಠಣ (Recite & Highlight)';
         recBtn.className = sankalpaGeoReciting
-          ? 'px-2 py-0.5 rounded text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer bg-emerald-700 text-white'
+          ? 'px-2 py-0.5 rounded text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer bg-emerald-700 hover:bg-emerald-800 text-white'
           : 'px-2 py-0.5 rounded text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer bg-[#9A3412] hover:bg-[#7C2D12] text-amber-100';
+      }
+      const mainRecBtn = document.getElementById('sankalpaMainReciteBtn');
+      if (mainRecBtn) {
+        mainRecBtn.textContent = sankalpaGeoReciting ? '⏹ ನಿಲ್ಲಿಸಿ (Stop)' : '🔊 ಸಂಕಲ್ಪ ಶ್ರವಣ (Listen & Highlight)';
+        mainRecBtn.className = sankalpaGeoReciting
+          ? 'px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white cursor-pointer'
+          : 'px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#9A3412] hover:bg-[#7C2D12] text-white cursor-pointer';
       }
     }
 
@@ -2877,31 +3899,63 @@ ${STANDALONE_TAILWIND_CSS}
       });
     }
 
+    function pickAuthenticIndicVoice(pref) {
+      if (typeof window.speechSynthesis === 'undefined') return null;
+      try {
+        const vs = window.speechSynthesis.getVoices() || [];
+        if (pref && pref !== 'en') {
+          const exact = vs.find(x => x.lang && x.lang.toLowerCase().startsWith(pref));
+          if (exact) return exact;
+        }
+        return vs.find(x => x.lang && x.lang.toLowerCase().startsWith('kn'))
+          || vs.find(x => x.lang && x.lang.toLowerCase().startsWith('sa'))
+          || vs.find(x => x.lang && x.lang.toLowerCase().startsWith('hi'))
+          || null;
+      } catch (e) { return null; }
+    }
+
+    function stopSankalpaRecitation() {
+      sankalpaGeoRunId += 1;
+      if (sankalpaGeoTimer) { clearInterval(sankalpaGeoTimer); sankalpaGeoTimer = null; }
+      if (typeof window.speechSynthesis !== 'undefined') {
+        try { window.speechSynthesis.cancel(); } catch (e) {}
+      }
+      sankalpaGeoReciting = false;
+      updateSankalpaGeoDom();
+    }
+
     function speakSankalpaGeoOnly() {
       if (sankalpaGeoReciting) {
-        if (typeof window.speechSynthesis !== 'undefined') window.speechSynthesis.cancel();
-        if (sankalpaGeoTimer) { clearInterval(sankalpaGeoTimer); sankalpaGeoTimer = null; }
-        sankalpaGeoReciting = false;
-        updateSankalpaGeoDom();
+        stopSankalpaRecitation();
         return;
       }
+      const myRunId = ++sankalpaGeoRunId;
       const line = 'ಜಂಬೂದ್ವೀಪೇ, ಭರತವರ್ಷೇ ಭರತಖಂಡೇ, ದಕ್ಷಿಣಾಪಥೇ ದಂಡಕಾರಣ್ಯೇ ರಾಮಕ್ಷೇತ್ರೇ, ಗೋದಾವರ್ಯಾಃ ಕೃಷ್ಣಾ ಕಾವೇರ್ಯೋಃ ಮಧ್ಯದೇಶೇ, ಸ್ವಗೃಹೇ';
       sankalpaGeoReciting = true;
       sankalpaGeoStageIdx = 0;
       updateSankalpaGeoDom();
       let step = 0;
-      if (sankalpaGeoTimer) clearInterval(sankalpaGeoTimer);
-      sankalpaGeoTimer = setInterval(function() {
-        step = Math.min(SANKALPA_GEO_STAGES_JS.length - 1, step + 1);
-        sankalpaGeoStageIdx = step;
-        updateSankalpaGeoDom();
-      }, 1850);
+      if (sankalpaGeoTimer) { clearInterval(sankalpaGeoTimer); sankalpaGeoTimer = null; }
       if (typeof window.speechSynthesis !== 'undefined') {
-        window.speechSynthesis.cancel();
+        try { window.speechSynthesis.cancel(); } catch (e) {}
+      }
+      const chosenVoice = pickAuthenticIndicVoice('kn');
+      if (chosenVoice && typeof window.speechSynthesis !== 'undefined') {
+        sankalpaGeoTimer = setInterval(function() {
+          if (myRunId !== sankalpaGeoRunId) {
+            if (sankalpaGeoTimer) { clearInterval(sankalpaGeoTimer); sankalpaGeoTimer = null; }
+            return;
+          }
+          step = Math.min(SANKALPA_GEO_STAGES_JS.length - 1, step + 1);
+          sankalpaGeoStageIdx = step;
+          updateSankalpaGeoDom();
+        }, 1850);
         const u = new SpeechSynthesisUtterance(line);
-        u.lang = 'kn-IN';
+        u.voice = chosenVoice;
+        u.lang = chosenVoice.lang;
         u.rate = 0.85;
         const done = function() {
+          if (myRunId !== sankalpaGeoRunId) return;
           if (sankalpaGeoTimer) { clearInterval(sankalpaGeoTimer); sankalpaGeoTimer = null; }
           sankalpaGeoReciting = false;
           updateSankalpaGeoDom();
@@ -2909,6 +3963,22 @@ ${STANDALONE_TAILWIND_CSS}
         u.onend = done;
         u.onerror = done;
         window.speechSynthesis.speak(u);
+      } else {
+        // Never play foreign/English browser voices for Kannada/Sanskrit — silent visual highlight only
+        sankalpaGeoTimer = setInterval(function() {
+          if (myRunId !== sankalpaGeoRunId) {
+            if (sankalpaGeoTimer) { clearInterval(sankalpaGeoTimer); sankalpaGeoTimer = null; }
+            return;
+          }
+          step += 1;
+          if (step >= SANKALPA_GEO_STAGES_JS.length) {
+            if (sankalpaGeoTimer) { clearInterval(sankalpaGeoTimer); sankalpaGeoTimer = null; }
+            sankalpaGeoReciting = false;
+          } else {
+            sankalpaGeoStageIdx = step;
+          }
+          updateSankalpaGeoDom();
+        }, 1900);
       }
     }
 
@@ -2920,6 +3990,11 @@ ${STANDALONE_TAILWIND_CSS}
     }, 2800);
 
     function speakSankalpaText(lang) {
+      if (sankalpaGeoReciting) {
+        stopSankalpaRecitation();
+        return;
+      }
+      const myRunId = ++sankalpaGeoRunId;
       const texts = getGeneratedSankalpaTexts();
       const txt = lang === 'sa' ? texts.sa : lang === 'en' ? texts.en : texts.kn;
       sankalpaGeoReciting = true;
@@ -2930,20 +4005,30 @@ ${STANDALONE_TAILWIND_CSS}
       const idxDanda = Math.max(idxBharata + 10, txt.search(/ದಂಡಕಾರಣ್ಯ|ದಕ್ಷಿಣಾಪಥ|दण्डकारण्ये|Dandakaranye/i));
       const idxRivers = Math.max(idxDanda + 10, txt.search(/ಗೋದಾವರ್|गोदावर्या|Godavaryah/i));
       const idxSwagrihe = Math.max(idxRivers + 12, txt.search(/ಗೋತ್ರೋದ್ಭವ|गोत्रोद्भव|Born in/i));
-      if (sankalpaGeoTimer) clearInterval(sankalpaGeoTimer);
-      let gotBoundary = false;
-      sankalpaGeoTimer = setInterval(function() {
-        if (!gotBoundary) {
-          sankalpaGeoStageIdx = Math.min(4, sankalpaGeoStageIdx + 1);
-          updateSankalpaGeoDom();
-        }
-      }, 2600);
+      if (sankalpaGeoTimer) { clearInterval(sankalpaGeoTimer); sankalpaGeoTimer = null; }
       if (typeof window.speechSynthesis !== 'undefined') {
-        window.speechSynthesis.cancel();
+        try { window.speechSynthesis.cancel(); } catch (e) {}
+      }
+      const pref = lang === 'sa' ? 'sa' : 'kn';
+      const chosenVoice = pickAuthenticIndicVoice(pref);
+      if (chosenVoice && typeof window.speechSynthesis !== 'undefined') {
+        let gotBoundary = false;
+        sankalpaGeoTimer = setInterval(function() {
+          if (myRunId !== sankalpaGeoRunId) {
+            if (sankalpaGeoTimer) { clearInterval(sankalpaGeoTimer); sankalpaGeoTimer = null; }
+            return;
+          }
+          if (!gotBoundary) {
+            sankalpaGeoStageIdx = Math.min(4, sankalpaGeoStageIdx + 1);
+            updateSankalpaGeoDom();
+          }
+        }, 2600);
         const u = new SpeechSynthesisUtterance(txt);
-        u.lang = lang === 'sa' ? 'hi-IN' : lang === 'en' ? 'en-IN' : 'kn-IN';
+        u.voice = chosenVoice;
+        u.lang = chosenVoice.lang;
         u.rate = 0.88;
         u.onboundary = function(ev) {
+          if (myRunId !== sankalpaGeoRunId) return;
           gotBoundary = true;
           const ch = ev.charIndex || 0;
           let nxt = 0;
@@ -2958,6 +4043,7 @@ ${STANDALONE_TAILWIND_CSS}
           }
         };
         const done = function() {
+          if (myRunId !== sankalpaGeoRunId) return;
           if (sankalpaGeoTimer) { clearInterval(sankalpaGeoTimer); sankalpaGeoTimer = null; }
           sankalpaGeoReciting = false;
           updateSankalpaGeoDom();
@@ -2965,6 +4051,23 @@ ${STANDALONE_TAILWIND_CSS}
         u.onend = done;
         u.onerror = done;
         window.speechSynthesis.speak(u);
+      } else {
+        // Never play foreign/English browser voices for Sankalpa — silent visual highlight only
+        let step = 0;
+        sankalpaGeoTimer = setInterval(function() {
+          if (myRunId !== sankalpaGeoRunId) {
+            if (sankalpaGeoTimer) { clearInterval(sankalpaGeoTimer); sankalpaGeoTimer = null; }
+            return;
+          }
+          step += 1;
+          if (step > 4) {
+            if (sankalpaGeoTimer) { clearInterval(sankalpaGeoTimer); sankalpaGeoTimer = null; }
+            sankalpaGeoReciting = false;
+          } else {
+            sankalpaGeoStageIdx = step;
+          }
+          updateSankalpaGeoDom();
+        }, 2200);
       }
     }
 
@@ -3005,7 +4108,7 @@ ${STANDALONE_TAILWIND_CSS}
                 </select>
               </div>
               <button type="button" onclick="autoSelectTodayPanchangaJs()" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-[#9A3412]/40 bg-[#9A3412]/10 text-[#9A3412] dark:text-amber-300 cursor-pointer">ಇಂದಿನ ಪಂಚಾಂಗ ಸ್ವಯಂ ಆಯ್ಕೆ (Auto Today)</button>
-              <button type="button" onclick="speakSankalpaText(sankalpaLang)" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#9A3412] text-white cursor-pointer">🔊 ಸಂಕಲ್ಪ ಪಠಣ (Speak)</button>
+              <button id="sankalpaMainReciteBtn" type="button" onclick="speakSankalpaText(sankalpaLang)" class="px-3 py-1.5 text-xs font-semibold rounded-lg text-white cursor-pointer \${sankalpaGeoReciting ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-[#9A3412] hover:bg-[#7C2D12]'}">\${sankalpaGeoReciting ? '⏹ ನಿಲ್ಲಿಸಿ (Stop)' : '🔊 ಸಂಕಲ್ಪ ಶ್ರವಣ (Listen & Highlight)'}</button>
               <button type="button" onclick="navigator.clipboard?.writeText(\${JSON.stringify(activePlainText)})" class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 cursor-pointer">📋 Copy</button>
             </div>
           </div>
@@ -3072,18 +4175,29 @@ ${STANDALONE_TAILWIND_CSS}
       \`;
     }
 
+    function normalizeStandaloneVoiceQuery(raw) {
+      return String(raw || '')
+        .toLowerCase()
+        .replace(/[#.,!?;:'"“”‘’।|()[\\]{}]+/g, ' ')
+        .replace(/\\b(mantra|stotra|stotram|number|no|open|show|go to|search|find)\\b/g, ' ')
+        .replace(/\\s+/g, ' ')
+        .trim();
+    }
+
     function getFilteredMantras() {
-      const q = (document.getElementById('searchInput')?.value || '').toLowerCase().trim();
-      return MANTRAS.filter(m => {
-        if (deityFilter !== 'all' && m.deityCategory !== deityFilter) return false;
-        if (!q) return true;
-        return (
-          m.titleKn.toLowerCase().includes(q) ||
-          m.titleEn.toLowerCase().includes(q) ||
-          (m.titleSa || '').toLowerCase().includes(q) ||
-          m.deitySpecificNameKn.toLowerCase().includes(q) ||
-          m.kannadaText.toLowerCase().includes(q)
-        );
+      const list = getEffectiveMantras();
+      const rawQ = (document.getElementById('searchInput')?.value || '').toLowerCase().trim();
+      if (!rawQ) return list;
+      const cleaned = normalizeStandaloneVoiceQuery(rawQ);
+      const numMatch = rawQ.match(/(?:^|#|\\s)(\\d{1,2})(?:\\s|$|[.,!?])/);
+      const targetNum = numMatch ? parseInt(numMatch[1], 10) : null;
+      const terms = cleaned.split(/\\s+/).filter(function(t) { return t.length >= 2; });
+      return list.filter(m => {
+        if (targetNum !== null && m.orderNumber === targetNum) return true;
+        const hay = (m.titleKn + ' ' + m.titleEn + ' ' + (m.titleSa || '') + ' ' + m.deitySpecificNameKn + ' ' + m.deitySpecificNameEn + ' ' + m.kannadaText).toLowerCase();
+        if (hay.indexOf(rawQ) !== -1 || (cleaned && hay.indexOf(cleaned) !== -1)) return true;
+        if (String(m.orderNumber).padStart(2, '0').indexOf(cleaned || rawQ) !== -1) return true;
+        return terms.length > 0 && terms.every(function(t) { return hay.indexOf(t) !== -1; });
       });
     }
 
@@ -3276,7 +4390,7 @@ ${STANDALONE_TAILWIND_CSS}
       if (mantraId === 'lingashtakam') return LINGASHTAKAM_STANZA_PORTRAITS[0] || LINGASHTAKAM_SHIVA_IMG || (DEITY_VISUALS.shiva).imageUrl;
       if (mantraId === 'shiva-manasa-stotram') return SHIVA_MANASA_PORTRAITS[0] || (DEITY_VISUALS.shiva).imageUrl;
       if (mantraId === 'shivashtakam') return SHIVASHTAKAM_PORTRAITS[0] || (DEITY_VISUALS.shiva).imageUrl;
-      if (mantraId === 'bilvashtakam') return SHIVASHTAKAM_PORTRAITS[8] || DWADASHA_LINGA_STANZA_VISUALS[8].img || LINGASHTAKAM_STANZA_PORTRAITS[0] || (DEITY_VISUALS.shiva).imageUrl;
+      if (mantraId === 'bilvashtakam') return BILVA_SHIVALINGA_CAROUSEL[0] || DWADASHA_LINGA_STANZA_VISUALS[8].img || LINGASHTAKAM_STANZA_PORTRAITS[0] || (DEITY_VISUALS.shiva).imageUrl;
       if (mantraId === 'shiva-tandava-stotram') return SHIVA_TANDAVA_PORTRAITS[0] || (DEITY_VISUALS.shiva).imageUrl;
       if (mantraId === 'maha-mrityunjaya-stotra-markandeya') return MRITYUNJAYA_FORMS_PORTRAITS[0] || (DEITY_VISUALS.shiva).imageUrl;
       if (mantraId === 'sri-gayatri-stuti') return GAYATRI_STUTI_STANZA_IMAGES.s02 || GAYATRI_STUTI_PORTRAITS[3] || (DEITY_VISUALS.saraswati_lakshmi).imageUrl;
@@ -3286,6 +4400,7 @@ ${STANDALONE_TAILWIND_CSS}
       if (mantraId === 'sri-kalikashtakam') return MAHAVIDYA_PORTRAITS.KALI || KALI_DHYANA_MUKHAKAMALA_IMG || IMG_DEVI;
       if (mantraId === 'ashtadasha-shaktipeetha-stotram') return SHAKTIPEETHA_PORTRAITS[1] || IMG_DEVI;
       if (mantraId === 'chausath-yogini-stotra-temples') return rImg('/deity-art/yogini_temple_mandala.jpg');
+      if (mantraId === 'sri-shanmukha-subrahmanya-stotram') return rImg('/deity-art/shanmukha_01_six_faces_hero.jpg');
       if (customUrl) return customUrl;
       if (mantraId === 'ashtabhairava-namavali') return IMG_ASHTABHAIRAVA;
       if (mantraId === 'sri-devi-khadgamala-stotram') return IMG_KHADGAMALA;
@@ -3655,6 +4770,23 @@ ${STANDALONE_TAILWIND_CSS}
         \`;
       }
       if (mantraId === 'ashtadasha-shaktipeetha-stotram') {
+        if (idx >= 6) {
+          const pv = ASHTADASHA_18_VISUALS_JS[idx - 6] || ASHTADASHA_18_VISUALS_JS[0];
+          return \`
+            <div class="w-full bg-[#1C1410] text-white overflow-hidden">
+              <div class="px-3.5 py-2 bg-[#241913] border-b border-amber-500/20 flex items-center justify-between gap-2">
+                <span class="text-xs font-bold text-amber-300 font-serif-sacred truncate">\${pv.titleKn}</span>
+                <span class="text-[10px] px-2 py-0.5 rounded bg-[#9A3412] text-amber-100 font-semibold shrink-0">Peetha #\${pv.num}/18</span>
+              </div>
+              \${imgCardHtml(rImg(pv.img), pv.titleEn, 'default', pv.titleKn)}
+              <div class="px-3.5 py-2 bg-[#1A120E] border-t border-amber-500/20 space-y-0.5">
+                <div class="text-[11px] font-semibold text-amber-200">\${pv.titleEn}</div>
+                <div class="text-[11px] text-amber-300/90">\${pv.locationKn}</div>
+                <div class="text-[11px] text-stone-300">\${pv.attrKn}</div>
+              </div>
+            </div>
+          \`;
+        }
         const p1 = SHAKTIPEETHA_PORTRAITS[Math.min(8, idx * 2)] || IMG_DEVI;
         const p2 = idx < 4 ? (SHAKTIPEETHA_PORTRAITS[idx * 2 + 1] || p1) : (SHAKTIPEETHA_PORTRAITS[8] || p1);
         return \`
@@ -3666,6 +4798,24 @@ ${STANDALONE_TAILWIND_CSS}
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-[#140E0B]">
               \${imgCardHtml(p1, 'Shaktipeetha Devi 1', 'compactGrid', 'ಶಕ್ತಿಪೀಠ ದೇವಿ ೧')}
               \${imgCardHtml(p2, 'Shaktipeetha Devi 2', 'compactGrid', 'ಶಕ್ತಿಪೀಠ ದೇವಿ ೨')}
+            </div>
+          </div>
+        \`;
+      }
+      if (mantraId === 'sri-shanmukha-subrahmanya-stotram') {
+        const sv = SHANMUKHA_STANZA_VISUALS_JS[idx] || SHANMUKHA_STANZA_VISUALS_JS[0];
+        const sBadge = idx < 8 ? ('Part I · ' + (idx + 1) + '/8') : ('Part II · ' + (idx - 7) + '/6');
+        return \`
+          <div class="w-full bg-[#1C1410] text-white overflow-hidden">
+            <div class="px-3.5 py-2 bg-[#241913] border-b border-amber-500/20 flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-amber-300 font-serif-sacred truncate">\${sv.titleKn}</span>
+              <span class="text-[10px] px-2 py-0.5 rounded bg-[#9A3412] text-amber-100 font-semibold shrink-0">\${sBadge}</span>
+            </div>
+            \${imgCardHtml(rImg(sv.img), sv.titleEn, 'default', sv.titleKn)}
+            <div class="px-3.5 py-2 bg-[#1A120E] border-t border-amber-500/20 space-y-0.5">
+              <div class="text-[11px] font-semibold text-amber-200">\${sv.titleEn}</div>
+              <div class="text-[11px] text-amber-300/90">\${sv.partKn}</div>
+              <div class="text-[11px] text-stone-300">\${sv.attrKn}</div>
             </div>
           </div>
         \`;
@@ -4324,7 +5474,7 @@ ${STANDALONE_TAILWIND_CSS}
               </div>
               <div class="relative bg-[#140E0B] p-1.5 sm:p-2">
                 <div class="img-card-wrap relative w-full aspect-video rounded-lg overflow-hidden border border-amber-500/30">
-                  <img id="sankalpaGeoMainImg" src="\${escAttr(disp)}" alt="Jambudweepa Bharata Varsha Dandakaranya Dakshinapatha Sacred Vedic Geography" data-src="\${escAttr(disp)}" data-title="\${escAttr('ಜಂಬೂದ್ವೀಪ · ' + st.phraseKn + ' (' + st.labelEn + ')')}" data-sub="\${escAttr(st.descKn)}" onclick="openSankalpaGeoZoom(event)" decoding="sync" style="image-rendering:high-quality;" title="16:9 4K ದರ್ಶನಕ್ಕೆ ಕ್ಲಿಕ್ ಮಾಡಿ (Click to Enlarge to 16:9 Screen Size)" class="w-full h-full object-contain cursor-zoom-in block" />
+                  <img id="sankalpaGeoMainImg" src="\${escAttr(disp)}" alt="Jambudweepa Bharata Varsha Dandakaranya Dakshinapatha Sacred Vedic Geography" data-src="\${escAttr(disp)}" data-title="\${escAttr('ಜಂಬೂದ್ವೀಪ · ' + st.phraseKn + ' (' + st.labelEn + ')')}" data-sub="\${escAttr(st.descKn)}" onclick="openSankalpaGeoZoom(event)" loading="eager" decoding="async" style="image-rendering:high-quality;" title="16:9 4K ದರ್ಶನಕ್ಕೆ ಕ್ಲಿಕ್ ಮಾಡಿ (Click to Enlarge to 16:9 Screen Size)" class="w-full h-full object-contain cursor-zoom-in block" />
                   <div id="sankalpaGeoSvgOverlay" class="pointer-events-none">\${buildSankalpaGeoSvgInner(sankalpaGeoStageIdx, disp, false)}</div>
                   <div class="absolute top-2 right-2 flex items-center gap-1 z-10">
                     <button type="button" onclick="openSankalpaGeoZoom(event)" title="Enlarge to 16:9 Screen Size" class="px-2 py-1 rounded-md border text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer bg-black/75 hover:bg-black text-amber-200 border-amber-500/40">🔍 Zoom</button>
@@ -4584,15 +5734,15 @@ ${STANDALONE_TAILWIND_CSS}
       }
       if (mantraId === 'bilvashtakam') {
         const bilvaStanzas = [
-          { titleKn: '೧. ತ್ರಿದಳಂ ತ್ರಿಗುಣಾಕಾರಂ ತ್ರಿನೇತ್ರಂ ಚ ತ್ರಿಯಾಯುಧಮ್ — ಏಕಬಿಲ್ವಂ ಶಿವಾರ್ಪಣಮ್', titleEn: '1. Trifoliate Bilva Embodying Three Gunas, Three Eyes & Trishula', attrKn: 'ಸತ್ತ್ವ-ರಜಸ್-ತಮಸ್ ತ್ರಿಗುಣ ಸ್ವರೂಪ, ತ್ರಿನೇತ್ರ ಮತ್ತು ತ್ರಿಯಾಯುಧ ಪ್ರತೀಕವಾದ ಪವಿತ್ರ ಬಿಲ್ವಪತ್ರೆಯನ್ನು ಶಿವನಿಗೆ ಸಮರ್ಪಿಸುವ ದರ್ಶನ', img: SHIVA_MANASA_PORTRAITS[0] || SHIVASHTAKAM_PORTRAITS[8] },
-          { titleKn: '೨. ತ್ರಿಶಾಖೈರ್ಬಿಲ್ವಪತ್ರೈಶ್ಚ ಹ್ಯಚ್ಛಿದ್ರೈಃ ಕೋಮಲೈಶ್ಶುಭೈಃ — ಶಿವಪೂಜಾ ದರ್ಶನ', titleEn: '2. Worshipping Shiva with Unbroken Tender Trifoliate Bilva Leaves', attrKn: 'ರಂಧ್ರವಿಲ್ಲದ ಕೋಮಲ ಶುಭ ಬಿಲ್ವದಳಗಳಿಂದ ಭಕ್ತಿಪೂರ್ವಕವಾಗಿ ಶಿವಲಿಂಗಕ್ಕೆ ಪೂಜೆ ಸಲ್ಲಿಸುವ ದಿವ್ಯ ದೃಶ್ಯ', img: SHIVASHTAKAM_PORTRAITS[8] || DWADASHA_LINGA_STANZA_VISUALS[8].img },
-          { titleKn: '೩. ಅಖಂಡಬಿಲ್ವಪತ್ರೇಣ ಪೂಜಿತೇ ನಂದಿಕೇಶ್ವರೇ — ಸರ್ವಪಾಪ ಶುದ್ಧಿ', titleEn: '3. Worshipping Shiva with Nandikeshwara & Unbroken Bilva', attrKn: 'ನಂದಿಕೇಶ್ವರ ಸನ್ನಿಹಿತನಾದ ಶಿವನನ್ನು ಅಖಂಡ ಬಿಲ್ವಪತ್ರೆಯಿಂದ ಪೂಜಿಸಿದಾಗ ಸಮಸ್ತ ಪಾಪಗಳಿಂದ ಚಿತ್ತಶುದ್ಧಿ ಪ್ರಾಪ್ತಿ', img: SHIVASHTAKAM_PORTRAITS[5] },
-          { titleKn: '೪. ಸಾಲಗ್ರಾಮಶಿಲಾಮೇಕಾಂ ಜಾತು ವಿಪ್ರಾಯ — ಸೋಮಯಜ್ಞ ಮಹಾಪುಣ್ಯ ದರ್ಶನ', titleEn: '4. Merit of Saligrama Dana & Great Soma Sacrifice', attrKn: 'ಸಾಲಗ್ರಾಮ ದಾನ ಮತ್ತು ಮಹಾ ಸೋಮಯಜ್ಞ ಫಲಕ್ಕಿಂತಲೂ ಮಿಗಿಲಾದ ಏಕಬಿಲ್ವ ಶಿವಲಿಂಗಾರ್ಪಣ ಮಹಾಪುಣ್ಯ', img: TRYAMBAKESHWARA_LINGA_IMG || DWADASHA_LINGA_STANZA_VISUALS[8].img },
-          { titleKn: '೫. ದಂತಿಕೋಟಿಸಹಸ್ರಾಣಿ ವಾಜಪೇಯಶತಾನಿ ಚ — ಮಹಾಪುಣ್ಯ ಸದಾಶಿವಲಿಂಗ', titleEn: '5. Surpassing Ten Million Sacred Offerings & Sovereign Merits', attrKn: 'ಸಾವಿರಾರು ಗಜದಾನ, ನೂರಾರು ವಾಜಪೇಯ ಯಾಗ ಹಾಗೂ ಕೋಟಿ ದಾನಗಳ ಪುಣ್ಯ ನೀಡುವ ಸುವರ್ಣಭೂಷಿತ ಶಿವಲಿಂಗ ಪೂಜೆ', img: LINGASHTAKAM_STANZA_PORTRAITS[3] || SHIVASHTAKAM_PORTRAITS[2] },
-          { titleKn: '೬. ಪಾರ್ವತ್ಯಾಸ್ಸ್ವೇದತೋತ್ಪನ್ನಂ ಮಹಾದೇವಸ್ಯ ಚ ಪ್ರಿಯಮ್ — ಬಿಲ್ವವೃಕ್ಷ ಉತ್ಪತ್ತಿ', titleEn: '6. Sacred Bilva Originating from Goddess Parvati\\'s Devotion', attrKn: 'ಜಗನ್ಮಾತೆ ಪಾರ್ವತೀದೇವಿಯ ತಪಸ್ಸಿನಿಂದ ಉದ್ಭವಿಸಿ ಮಹಾದೇವನಿಗೆ ಪರಮಪ್ರಿಯವಾದ ಪವಿತ್ರ ಬಿಲ್ವವೃಕ್ಷ ನಮಸ್ಕಾರ', img: TRIDEVI_SHIVA_SHAKTI_IMG || MAHALAKSHMI_GOURI_PORTRAITS.SHANKARA_VALLABHA_GOURI },
-          { titleKn: '೭. ದರ್ಶನಂ ಬಿಲ್ವವೃಕ್ಷಸ್ಯ ಸ್ಪರ್ಶನಂ ಪಾಪನಾಶನಮ್ — ವೃಕ್ಷಮೂಲ ಶಿವ ದರ್ಶನ', titleEn: '7. Sight & Touch of Sacred Bilva Tree Destroying All Sins', attrKn: 'ಪವಿತ್ರ ಬಿಲ್ವವೃಕ್ಷದ ದರ್ಶನ ಮತ್ತು ಸ್ಪರ್ಶನ ಮಾತ್ರದಿಂದಲೇ ಘೋರ ಪಾಪಗಳು ಭಸ್ಮವಾಗಿ ಶಿವಸಾನ್ನಿಧ್ಯ ಪ್ರಾಪ್ತಿ', img: SHIVASHTAKAM_PORTRAITS[3] || DWADASHA_LINGA_STANZA_VISUALS[8].img },
-          { titleKn: '೮. ಮೂಲತೋ ಬ್ರಹ್ಮರೂಪಾಯ ಮಧ್ಯತೋ ವಿಷ್ಣುರೂಪಿಣೇ — ಅಗ್ರತಶ್ಶಿವರೂಪಾಯ', titleEn: '8. Brahma at Base, Vishnu at Center & Shiva at Tip of Bilva', attrKn: 'ಬಿಲ್ವಪತ್ರೆಯ ಬುಡದಲ್ಲಿ ಬ್ರಹ್ಮ, ಮಧ್ಯದಲ್ಲಿ ಮಹಾವಿಷ್ಣು ಹಾಗೂ ಅಗ್ರದಲ್ಲಿ ಪರಮಶಿವ ನೆಲೆಸಿರುವ ತ್ರಿಮೂರ್ತಿ ಐಕ್ಯ ದರ್ಶನ', img: LINGASHTAKAM_STANZA_PORTRAITS[0] || SHIVA_DWADASHA_NAMA_PORTRAITS.SARVESHWARA },
-          { titleKn: '೯. ಬಿಲ್ವಾಷ್ಟಕ ಮಿದಂ ಪುಣ್ಯಂ ಯಃ ಪಠೇಚ್ಛಿವಸನ್ನಿಧೌ — ಶಿವಲೋಕ ಪ್ರಾಪ್ತಿ', titleEn: '9. Phalashruti — Recitation in Shiva\\'s Presence Grants Shivaloka', attrKn: 'ಶಿವಸನ್ನಿಧಿಯಲ್ಲಿ ಬಿಲ್ವಾಷ್ಟಕ ಪಠಿಸುವ ಭಕ್ತರು ಸರ್ವಪಾಪ ಮುಕ್ತರಾಗಿ ಪರಮ ಶಿವಲೋಕ ಸಾಯುಜ್ಯ ಪಡೆಯುತ್ತಾರೆ', img: LINGASHTAKAM_STANZA_PORTRAITS[8] || DWADASHA_LINGA_STANZA_VISUALS[8].img }
+          { titleKn: '೧. ತ್ರಿದಳಂ ತ್ರಿಗುಣಾಕಾರಂ ತ್ರಿನೇತ್ರಂ ಚ ತ್ರಿಯಾಯುಧಮ್ — ಏಕಬಿಲ್ವಂ ಶಿವಾರ್ಪಣಮ್', titleEn: '1. Trifoliate Bilva Embodying Three Gunas, Three Eyes & Trishula', attrKn: 'ಸತ್ತ್ವ-ರಜಸ್-ತಮಸ್ ತ್ರಿಗುಣ ಸ್ವರೂಪ, ತ್ರಿನೇತ್ರ ಮತ್ತು ತ್ರಿಯಾಯುಧ ಪ್ರತೀಕವಾದ ಪವಿತ್ರ ಬಿಲ್ವಪತ್ರೆಯನ್ನು ಶಿವನಿಗೆ ಸಮರ್ಪಿಸುವ ದರ್ಶನ', img: BILVA_SHIVALINGA_CAROUSEL[1] || BILVA_SHIVALINGA_CAROUSEL[0] },
+          { titleKn: '೨. ತ್ರಿಶಾಖೈರ್ಬಿಲ್ವಪತ್ರೈಶ್ಚ ಹ್ಯಚ್ಛಿದ್ರೈಃ ಕೋಮಲೈಶ್ಶುಭೈಃ — ಶಿವಪೂಜಾ ದರ್ಶನ', titleEn: '2. Worshipping Shiva with Unbroken Tender Trifoliate Bilva Leaves', attrKn: 'ರಂಧ್ರವಿಲ್ಲದ ಕೋಮಲ ಶುಭ ಬಿಲ್ವದಳಗಳಿಂದ ಭಕ್ತಿಪೂರ್ವಕವಾಗಿ ಶಿವಲಿಂಗಕ್ಕೆ ಪೂಜೆ ಸಲ್ಲಿಸುವ ದಿವ್ಯ ದೃಶ್ಯ', img: BILVA_SHIVALINGA_CAROUSEL[0] },
+          { titleKn: '೩. ಅಖಂಡಬಿಲ್ವಪತ್ರೇಣ ಪೂಜಿತೇ ನಂದಿಕೇಶ್ವರೇ — ಸರ್ವಪಾಪ ಶುದ್ಧಿ', titleEn: '3. Worshipping Shiva with Nandikeshwara & Unbroken Bilva', attrKn: 'ನಂದಿಕೇಶ್ವರ ಸನ್ನಿಹಿತನಾದ ಶಿವನನ್ನು ಅಖಂಡ ಬಿಲ್ವಪತ್ರೆಯಿಂದ ಪೂಜಿಸಿದಾಗ ಸಮಸ್ತ ಪಾಪಗಳಿಂದ ಚಿತ್ತಶುದ್ಧಿ ಪ್ರಾಪ್ತಿ', img: BILVA_SHIVALINGA_CAROUSEL[2] || BILVA_SHIVALINGA_CAROUSEL[0] },
+          { titleKn: '೪. ಸಾಲಗ್ರಾಮಶಿಲಾಮೇಕಾಂ ಜಾತು ವಿಪ್ರಾಯ — ಸೋಮಯಜ್ಞ ಮಹಾಪುಣ್ಯ ದರ್ಶನ', titleEn: '4. Merit of Saligrama Dana & Great Soma Sacrifice', attrKn: 'ಸಾಲಗ್ರಾಮ ದಾನ ಮತ್ತು ಮಹಾ ಸೋಮಯಜ್ಞ ಫಲಕ್ಕಿಂತಲೂ ಮಿಗಿಲಾದ ಏಕಬಿಲ್ವ ಶಿವಲಿಂಗಾರ್ಪಣ ಮಹಾಪುಣ್ಯ', img: BILVA_SHIVALINGA_CAROUSEL[3] || BILVA_SHIVALINGA_CAROUSEL[7] },
+          { titleKn: '೫. ದಂತಿಕೋಟಿಸಹಸ್ರಾಣಿ ವಾಜಪೇಯಶತಾನಿ ಚ — ಮಹಾಪುಣ್ಯ ಸದಾಶಿವಲಿಂಗ', titleEn: '5. Surpassing Ten Million Sacred Offerings & Sovereign Merits', attrKn: 'ಸಾವಿರಾರು ಗಜದಾನ, ನೂರಾರು ವಾಜಪೇಯ ಯಾಗ ಹಾಗೂ ಕೋಟಿ ದಾನಗಳ ಪುಣ್ಯ ನೀಡುವ ಸುವರ್ಣಭೂಷಿತ ಶಿವಲಿಂಗ ಪೂಜೆ', img: BILVA_SHIVALINGA_CAROUSEL[4] || BILVA_SHIVALINGA_CAROUSEL[0] },
+          { titleKn: '೬. ಪಾರ್ವತ್ಯಾಸ್ಸ್ವೇದತೋತ್ಪನ್ನಂ ಮಹಾದೇವಸ್ಯ ಚ ಪ್ರಿಯಮ್ — ಬಿಲ್ವವೃಕ್ಷ ಉತ್ಪತ್ತಿ', titleEn: '6. Sacred Bilva Originating from Goddess Parvati\\'s Devotion', attrKn: 'ಜಗನ್ಮಾತೆ ಪಾರ್ವತೀದೇವಿಯ ತಪಸ್ಸಿನಿಂದ ಉದ್ಭವಿಸಿ ಮಹಾದೇವನಿಗೆ ಪರಮಪ್ರಿಯವಾದ ಪವಿತ್ರ ಬಿಲ್ವವೃಕ್ಷ ನಮಸ್ಕಾರ', img: BILVA_SHIVALINGA_CAROUSEL[5] || BILVA_SHIVALINGA_CAROUSEL[0] },
+          { titleKn: '೭. ದರ್ಶನಂ ಬಿಲ್ವವೃಕ್ಷಸ್ಯ ಸ್ಪರ್ಶನಂ ಪಾಪನಾಶನಮ್ — ವೃಕ್ಷಮೂಲ ಶಿವ ದರ್ಶನ', titleEn: '7. Sight & Touch of Sacred Bilva Tree Destroying All Sins', attrKn: 'ಪವಿತ್ರ ಬಿಲ್ವವೃಕ್ಷದ ದರ್ಶನ ಮತ್ತು ಸ್ಪರ್ಶನ ಮಾತ್ರದಿಂದಲೇ ಘೋರ ಪಾಪಗಳು ಭಸ್ಮವಾಗಿ ಶಿವಸಾನ್ನಿಧ್ಯ ಪ್ರಾಪ್ತಿ', img: BILVA_SHIVALINGA_CAROUSEL[7] || BILVA_SHIVALINGA_CAROUSEL[5] },
+          { titleKn: '೮. ಮೂಲತೋ ಬ್ರಹ್ಮರೂಪಾಯ ಮಧ್ಯತೋ ವಿಷ್ಣುರೂಪಿಣೇ — ಅಗ್ರತಶ್ಶಿವರೂಪಾಯ', titleEn: '8. Brahma at Base, Vishnu at Center & Shiva at Tip of Bilva', attrKn: 'ಬಿಲ್ವಪತ್ರೆಯ ಬುಡದಲ್ಲಿ ಬ್ರಹ್ಮ, ಮಧ್ಯದಲ್ಲಿ ಮಹಾವಿಷ್ಣು ಹಾಗೂ ಅಗ್ರದಲ್ಲಿ ಪರಮಶಿವ ನೆಲೆಸಿರುವ ತ್ರಿಮೂರ್ತಿ ಐಕ್ಯ ದರ್ಶನ', img: BILVA_SHIVALINGA_CAROUSEL[5] || BILVA_SHIVALINGA_CAROUSEL[1] },
+          { titleKn: '೯. ಬಿಲ್ವಾಷ್ಟಕ ಮಿದಂ ಪುಣ್ಯಂ ಯಃ ಪಠೇಚ್ಛಿವಸನ್ನಿಧೌ — ಶಿವಲೋಕ ಪ್ರಾಪ್ತಿ', titleEn: '9. Phalashruti — Recitation in Shiva\\'s Presence Grants Shivaloka', attrKn: 'ಶಿವಸನ್ನಿಧಿಯಲ್ಲಿ ಬಿಲ್ವಾಷ್ಟಕ ಪಠಿಸುವ ಭಕ್ತರು ಸರ್ವಪಾಪ ಮುಕ್ತರಾಗಿ ಪರಮ ಶಿವಲೋಕ ಸಾಯುಜ್ಯ ಪಡೆಯುತ್ತಾರೆ', img: BILVA_SHIVALINGA_CAROUSEL[6] || BILVA_SHIVALINGA_CAROUSEL[7] }
         ];
         const bs = bilvaStanzas[idx] || bilvaStanzas[idx % bilvaStanzas.length];
         return \`
@@ -5467,11 +6617,18 @@ ${STANDALONE_TAILWIND_CSS}
 
     function renderRightWorkspace() {
       const filtered = getFilteredMantras();
-      const activeMantra = MANTRAS.find(m => m.id === activeMantraId) || filtered[0] || MANTRAS[0];
+      const allEffective = getEffectiveMantras();
+      const activeMantra = allEffective.find(m => m.id === activeMantraId) || filtered[0] || allEffective[0];
       if (!activeMantra) return;
       const activeDeityMeta = DEITY_VISUALS[activeMantra.deityCategory] || DEITY_VISUALS.ganesha;
       const activeHeroImageUrl = resolveMantraDeityImage(activeMantra.id, activeMantra.deityCategory, activeMantra.customImageUrl);
       const activeIndexInFiltered = filtered.findIndex(m => m.id === activeMantra.id);
+      const prevMantraItem = activeIndexInFiltered > 0 ? filtered[activeIndexInFiltered - 1] : null;
+      const nextMantraItem = activeIndexInFiltered >= 0 && activeIndexInFiltered < filtered.length - 1 ? filtered[activeIndexInFiltered + 1] : null;
+      const navLabels = getNavBarLabels();
+      const prevTitleClean = prevMantraItem ? stripLeadingOrderMarker(getMantraTitle(prevMantraItem)) : navLabels.firstMantra;
+      const curTitleClean = stripLeadingOrderMarker(getMantraTitle(activeMantra));
+      const nextTitleClean = nextMantraItem ? stripLeadingOrderMarker(getMantraTitle(nextMantraItem)) : navLabels.lastMantra;
       const container = document.getElementById('rightMainWorkspace');
 
       const langObj = SUPPORTED_LANGUAGES.find(l => l.code === selectedLang) || SUPPORTED_LANGUAGES[0];
@@ -5480,7 +6637,17 @@ ${STANDALONE_TAILWIND_CSS}
       const baseHeroCardHtml = imgCardHtml(activeHeroImageUrl, activeDeityMeta.nameEn, 'hero', getMantraTitle(activeMantra));
       _activeAnimCtx = null;
       const heroSlotKey = customMediaSlotKey(activeMantra.id, 'hero');
-      const heroCardHtml = wrapCarouselSlotHtml(heroSlotKey, getMantraTitle(activeMantra) + ' — ಮುಖ್ಯ ದರ್ಶನ (Hero)', 'hero', baseHeroCardHtml);
+      const heroBuiltInSlides = activeMantra.id === 'bilvashtakam' ? [
+        { src: BILVA_SHIVALINGA_CAROUSEL[0], alt: 'Sacred Shivalinga adorned with fresh green Bilva leaves', titleKn: 'ಏಕಬಿಲ್ವಂ ಶಿವಾರ್ಪಣಮ್ — ಬಿಲ್ವಪತ್ರಾಲಂಕೃತ ಶ್ರೀ ಶಿವಲಿಂಗ ದರ್ಶನ', subtitleKn: 'Sacred Shivalinga adorned with fresh unbroken Bilva leaves & brass deepams' },
+        { src: BILVA_SHIVALINGA_CAROUSEL[1], alt: 'Dew-covered tender trifoliate Bilva leaf on Shivalinga', titleKn: 'ತ್ರಿದಳಂ ತ್ರಿಗುಣಾಕಾರಂ ತ್ರಿನೇತ್ರಂ ಚ ತ್ರಿಯಾಯುಧಮ್', subtitleKn: 'Fresh unbroken trifoliate Bilva leaf embodying Three Gunas, Three Eyes & Trishula' },
+        { src: BILVA_SHIVALINGA_CAROUSEL[2], alt: 'Stone Nandikeshwara statue facing a Bilva-covered Shivalinga', titleKn: 'ಅಖಂಡಬಿಲ್ವಪತ್ರೇಣ ಪೂಜಿತೇ ನಂದಿಕೇಶ್ವರೇ — ಸರ್ವಪಾಪ ಶುದ್ಧಿ', subtitleKn: 'Nandikeshwara before the Bilva-adorned Shivalinga symbolizing purification of all sins' },
+        { src: BILVA_SHIVALINGA_CAROUSEL[3], alt: 'Saligrama stone, Soma yajna fire altar and Bilva-draped Shivalinga', titleKn: 'ಸಾಲಗ್ರಾಮಶಿಲಾಮೇಕಾಂ — ಸೋಮಯಜ್ಞ ಮಹಾಪುಣ್ಯ ದರ್ಶನ', subtitleKn: 'Saligrama dana & Soma sacrifice merit reflected beside the Bilva-adorned Shivalinga' },
+        { src: BILVA_SHIVALINGA_CAROUSEL[4], alt: 'Grand brass lamps, lotus offerings and Bilva-crowned Shivalinga', titleKn: 'ದಂತಿಕೋಟಿಸಹಸ್ರಾಣಿ ವಾಜಪೇಯಶತಾನಿ ಚ — ಮಹಾಪುಣ್ಯ ಪೂಜೆ', subtitleKn: 'Sovereign temple offerings around the sacred Bilva-crowned Shivalinga' },
+        { src: BILVA_SHIVALINGA_CAROUSEL[5], alt: 'Ancient sacred Bilva tree arching over a Shivalinga', titleKn: 'ಮೂಲತೋ ಬ್ರಹ್ಮರೂಪಾಯ ಮಧ್ಯತೋ ವಿಷ್ಣುರೂಪಿಣೇ ಅಗ್ರತಶ್ಶಿವರೂಪಾಯ', subtitleKn: 'Sacred Bilva tree — Brahma at base, Vishnu at center & Shiva at tip' },
+        { src: BILVA_SHIVALINGA_CAROUSEL[6], alt: 'Mount Kailasa behind a lotus-altar Bilva Shivalinga', titleKn: 'ಬಿಲ್ವಾಷ್ಟಕ ಮಿದಂ ಪುಣ್ಯಂ — ಶಿವಲೋಕ ಪ್ರಾಪ್ತಿ', subtitleKn: 'Sacred Kailasa sunrise behind the Bilva Shivalinga granting serene Shivaloka peace' },
+        { src: BILVA_SHIVALINGA_CAROUSEL[7], alt: 'Kalasha abhisheka over Bilva-covered Shivalinga', titleKn: 'ದರ್ಶನಂ ಬಿಲ್ವವೃಕ್ಷಸ್ಯ ಸ್ಪರ್ಶನಂ ಪಾಪನಾಶನಮ್', subtitleKn: 'Sacred abhisheka flowing over unbroken Bilva leaves upon the Shivalinga' }
+      ] : [];
+      const heroCardHtml = wrapCarouselSlotHtml(heroSlotKey, getMantraTitle(activeMantra) + ' — ಮುಖ್ಯ ದರ್ಶನ (Hero)', 'hero', baseHeroCardHtml, { builtInSlides: heroBuiltInSlides });
 
       container.innerHTML = \`
         <div class="space-y-6 animate-mantra-reveal">
@@ -5506,27 +6673,39 @@ ${STANDALONE_TAILWIND_CSS}
                   </div>
                 </div>
 
-                <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-stone-200/80 dark:border-stone-800">
+                <div class="flex flex-col gap-2.5 pt-2 border-t border-stone-200/80 dark:border-stone-800">
                   <div class="text-xs sm:text-sm text-stone-600 dark:text-stone-300 font-medium">
                     \${activeMantra.titleEn} · \${activeMantra.titleSa || ''}
                     \${activeMantra.authorOrSourceKn ? \`<span class="text-xs text-stone-500 dark:text-stone-400 ml-2">(\${activeMantra.authorOrSourceKn}\${activeMantra.authorOrSourceEn ? ' · ' + activeMantra.authorOrSourceEn : ''})</span>\` : ''}
                   </div>
 
-                  <div class="flex flex-wrap items-center gap-2">
-                    <div class="flex items-center gap-1.5">
-                      <button type="button" onclick="prevMantra()" \${activeIndexInFiltered <= 0 ? 'disabled' : ''} class="px-2.5 py-1 text-xs font-medium rounded-lg border border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:bg-stone-100 disabled:opacity-40 cursor-pointer">
-                        ← ಹಿಂದಿನ ಮಂತ್ರ (Prev)
-                      </button>
-                      <button type="button" onclick="nextMantra()" \${activeIndexInFiltered < 0 || activeIndexInFiltered >= filtered.length - 1 ? 'disabled' : ''} class="px-2.5 py-1 text-xs font-medium rounded-lg border border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:bg-stone-100 disabled:opacity-40 cursor-pointer">
-                        ಮುಂದಿನ ಮಂತ್ರ (Next) →
-                      </button>
+                  <div class="hcmm-mpn-row">
+                    <button type="button" onclick="prevMantra()" \${!prevMantraItem ? 'disabled' : ''} title="\${escAttr(prevTitleClean)}" class="hcmm-mpn-box" style="text-align:left;">
+                      <span style="color:#9A3412;font-weight:700;flex-shrink:0;">‹</span>
+                      <div style="min-width:0;flex:1;">
+                        <div class="hcmm-mpn-kicker">\${escAttr(navLabels.prev)}</div>
+                        <div class="hcmm-mpn-title">\${escAttr(prevTitleClean)}</div>
+                      </div>
+                    </button>
+
+                    <div class="hcmm-font-scale-box">
+                      <button type="button" onclick="fontScale='normal'; renderRightWorkspace();" class="px-2 py-1 text-xs rounded font-medium cursor-pointer \${fontScale==='normal' ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-2xs' : 'text-stone-600'}">A-</button>
+                      <button type="button" onclick="fontScale='large'; renderRightWorkspace();" class="px-2 py-1 text-xs rounded font-medium cursor-pointer \${fontScale==='large' ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-2xs' : 'text-stone-600'}">A</button>
+                      <button type="button" onclick="fontScale='xlarge'; renderRightWorkspace();" class="px-2 py-1 text-xs rounded font-medium cursor-pointer \${fontScale==='xlarge' ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-2xs' : 'text-stone-600'}">A+</button>
                     </div>
 
-                    <div class="flex items-center gap-1 bg-stone-100 dark:bg-stone-800 p-1 rounded-lg">
-                      <button type="button" onclick="fontScale='normal'; renderRightWorkspace();" class="px-2 py-0.5 text-xs rounded font-medium cursor-pointer \${fontScale==='normal' ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-2xs' : 'text-stone-600'}">A-</button>
-                      <button type="button" onclick="fontScale='large'; renderRightWorkspace();" class="px-2 py-0.5 text-xs rounded font-medium cursor-pointer \${fontScale==='large' ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-2xs' : 'text-stone-600'}">A</button>
-                      <button type="button" onclick="fontScale='xlarge'; renderRightWorkspace();" class="px-2 py-0.5 text-xs rounded font-medium cursor-pointer \${fontScale==='xlarge' ? 'bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-2xs' : 'text-stone-600'}">A+</button>
+                    <div title="\${escAttr(curTitleClean)}" class="hcmm-mpn-box is-current">
+                      <div class="hcmm-mpn-kicker">\${escAttr(navLabels.current)}</div>
+                      <div class="hcmm-mpn-title">\${escAttr(curTitleClean)}</div>
                     </div>
+
+                    <button type="button" onclick="nextMantra()" \${!nextMantraItem ? 'disabled' : ''} title="\${escAttr(nextTitleClean)}" class="hcmm-mpn-box" style="text-align:right;justify-content:flex-end;">
+                      <div style="min-width:0;flex:1;">
+                        <div class="hcmm-mpn-kicker">\${escAttr(navLabels.next)}</div>
+                        <div class="hcmm-mpn-title">\${escAttr(nextTitleClean)}</div>
+                      </div>
+                      <span style="color:#9A3412;font-weight:700;flex-shrink:0;">›</span>
+                    </button>
                   </div>
                 </div>
               </div>
@@ -5550,15 +6729,24 @@ ${STANDALONE_TAILWIND_CSS}
 
           \${renderMantraStanzasAndMeaning(activeMantra, isMeaningExpanded, 'isMeaningExpanded = !isMeaningExpanded; renderRightWorkspace();')}
 
-          <div class="pt-5 mt-2 border-t border-stone-200 dark:border-stone-800 flex flex-wrap items-center justify-between gap-3">
-            <button type="button" onclick="prevMantra()" \${activeIndexInFiltered <= 0 ? 'disabled' : ''} class="px-4 py-2 text-xs sm:text-sm font-semibold rounded-xl border border-stone-300 dark:border-stone-700 bg-[#FBF8F3] dark:bg-stone-800 text-stone-800 dark:text-stone-200 hover:border-[#9A3412] hover:text-[#9A3412] dark:hover:text-amber-400 disabled:opacity-40 inline-flex items-center gap-1.5 transition-colors cursor-pointer">
-              ← ಹಿಂದಿನ ಮಂತ್ರ (Prev)
+          <div class="pt-5 mt-2 border-t border-stone-200 dark:border-stone-800 hcmm-mpn-bottom-row">
+            <button type="button" onclick="prevMantra()" \${!prevMantraItem ? 'disabled' : ''} class="hcmm-mpn-box" style="text-align:left;">
+              <span style="color:#9A3412;font-weight:700;flex-shrink:0;">‹</span>
+              <div style="min-width:0;flex:1;">
+                <div class="hcmm-mpn-kicker">\${escAttr(navLabels.prev)}</div>
+                <div class="hcmm-mpn-title">\${escAttr(prevTitleClean)}</div>
+              </div>
             </button>
-            <span class="text-xs font-mono text-stone-500 dark:text-stone-400">
-              #\${String(activeMantra.orderNumber).padStart(2, '0')} · \${activeIndexInFiltered >= 0 ? activeIndexInFiltered + 1 : 1} / \${filtered.length}
-            </span>
-            <button type="button" onclick="nextMantra()" \${activeIndexInFiltered < 0 || activeIndexInFiltered >= filtered.length - 1 ? 'disabled' : ''} class="px-4 py-2 text-xs sm:text-sm font-semibold rounded-xl border border-stone-300 dark:border-stone-700 bg-[#FBF8F3] dark:bg-stone-800 text-stone-800 dark:text-stone-200 hover:border-[#9A3412] hover:text-[#9A3412] dark:hover:text-amber-400 disabled:opacity-40 inline-flex items-center gap-1.5 transition-colors cursor-pointer">
-              ಮುಂದಿನ ಮಂತ್ರ (Next) →
+            <div class="hcmm-mpn-box is-current">
+              <div class="hcmm-mpn-kicker">\${escAttr(navLabels.current)} · #\${String(activeMantra.orderNumber).padStart(2, '0')} (\${activeIndexInFiltered >= 0 ? activeIndexInFiltered + 1 : 1}/\${filtered.length})</div>
+              <div class="hcmm-mpn-title">\${escAttr(curTitleClean)}</div>
+            </div>
+            <button type="button" onclick="nextMantra()" \${!nextMantraItem ? 'disabled' : ''} class="hcmm-mpn-box" style="text-align:right;justify-content:flex-end;">
+              <div style="min-width:0;flex:1;">
+                <div class="hcmm-mpn-kicker">\${escAttr(navLabels.next)}</div>
+                <div class="hcmm-mpn-title">\${escAttr(nextTitleClean)}</div>
+              </div>
+              <span style="color:#9A3412;font-weight:700;flex-shrink:0;">›</span>
             </button>
           </div>
         </div>
@@ -5571,10 +6759,134 @@ ${STANDALONE_TAILWIND_CSS}
       });
     }
 
-    function selectMantraTab(id) {
-      activeMantraId = id;
+    function selectMainTab(tabId) {
+      activeMainTabId = tabId;
+      const assignments = getEffectiveTabAssignments();
+      const ids = assignments[tabId] || [];
+      if (ids.length > 0) activeMantraId = ids[0];
       isMeaningExpanded = false;
       allStanzasExpanded = false;
+      renderAll();
+    }
+
+    function selectMantraTab(id) {
+      activeMantraId = id;
+      const assignments = getEffectiveTabAssignments();
+      const curList = assignments[activeMainTabId] || [];
+      if (curList.indexOf(id) === -1) {
+        const matched = findMainTabsForMantra(id, assignments);
+        if (matched.length > 0) activeMainTabId = matched[0];
+      }
+      isMeaningExpanded = false;
+      allStanzasExpanded = false;
+      renderAll();
+    }
+
+    function openMainTabHeaderMediaAdmin() {
+      if (!customMediaAdminToken) return;
+      const tab = MAIN_CATEGORY_TABS.find(t => t.id === activeMainTabId) || MAIN_CATEGORY_TABS[0];
+      openCustomMediaAdmin(mainTabHeroSlotKey(tab.id), getMainTabLabel(tab) + ' — Header Banner Images');
+    }
+
+    function openStandaloneMantraEditor() {
+      if (!customMediaAdminToken) return;
+      const activeMantra = getEffectiveMantras().find(m => m.id === activeMantraId) || getEffectiveMantras()[0];
+      if (!activeMantra) return;
+      const mod = document.getElementById('standaloneMantraEditorModal');
+      if (!mod) return;
+      document.getElementById('editMantraSubtitle').textContent = '#' + String(activeMantra.orderNumber).padStart(2, '0') + ' · ' + activeMantra.titleKn;
+      document.getElementById('editMantraTitleKn').value = activeMantra.titleKn || '';
+      document.getElementById('editMantraTitleEn').value = activeMantra.titleEn || '';
+      document.getElementById('editMantraTitleSa').value = activeMantra.titleSa || '';
+      document.getElementById('editMantraMeaningKn').value = activeMantra.meaningKn || '';
+      document.getElementById('editMantraMeaningEn').value = activeMantra.meaningEn || '';
+      const stEl = document.getElementById('editMantraStatus');
+      if (stEl) { stEl.classList.add('hidden'); stEl.textContent = ''; }
+      const assignments = getEffectiveTabAssignments();
+      const grid = document.getElementById('editMantraTabsGrid');
+      if (grid) {
+        grid.innerHTML = MAIN_CATEGORY_TABS.map(function(tab) {
+          const checked = Array.isArray(assignments[tab.id]) && assignments[tab.id].indexOf(activeMantra.id) !== -1;
+          return '<label class="flex items-center gap-2 p-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 cursor-pointer">'
+            + '<input type="checkbox" class="edit-mantra-tab-cb" value="' + escAttr(tab.id) + '" ' + (checked ? 'checked' : '') + ' />'
+            + '<span class="font-semibold">' + escAttr(getMainTabLabel(tab)) + '</span>'
+            + '</label>';
+        }).join('');
+      }
+      mod.classList.remove('hidden');
+      mod.classList.add('flex');
+    }
+
+    function closeStandaloneMantraEditor() {
+      const mod = document.getElementById('standaloneMantraEditorModal');
+      if (!mod) return;
+      mod.classList.add('hidden');
+      mod.classList.remove('flex');
+    }
+
+    async function saveStandaloneMantraEditor() {
+      if (!customMediaAdminToken) return;
+      const activeMantra = getEffectiveMantras().find(m => m.id === activeMantraId);
+      if (!activeMantra) return;
+      const ov = {
+        titleKn: document.getElementById('editMantraTitleKn').value.trim(),
+        titleEn: document.getElementById('editMantraTitleEn').value.trim(),
+        titleSa: document.getElementById('editMantraTitleSa').value.trim(),
+        meaningKn: document.getElementById('editMantraMeaningKn').value.trim(),
+        meaningEn: document.getElementById('editMantraMeaningEn').value.trim(),
+        updatedAt: new Date().toISOString()
+      };
+      MANTRA_OVERRIDES[activeMantra.id] = Object.assign({}, MANTRA_OVERRIDES[activeMantra.id] || {}, ov);
+      const assignments = getEffectiveTabAssignments();
+      const cbs = document.querySelectorAll('.edit-mantra-tab-cb');
+      cbs.forEach(function(cb) {
+        const tid = cb.value;
+        const arr = Array.isArray(assignments[tid]) ? assignments[tid].slice() : [];
+        const idx = arr.indexOf(activeMantra.id);
+        if (cb.checked && idx === -1) arr.push(activeMantra.id);
+        if (!cb.checked && idx !== -1) arr.splice(idx, 1);
+        assignments[tid] = arr;
+      });
+      SAVED_TAB_ASSIGNMENTS = assignments;
+      try {
+        localStorage.setItem('nitya_pathana_mantra_overrides_v1', JSON.stringify(MANTRA_OVERRIDES));
+        localStorage.setItem('nitya_pathana_tab_assignments_v1', JSON.stringify(SAVED_TAB_ASSIGNMENTS));
+      } catch (e) {}
+      if (canReachBackendApi() && customMediaAdminToken !== 'offline-local-session') {
+        try {
+          await fetch(PUBLIC_BASE_URL + '/api/mantras-override', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + customMediaAdminToken },
+            body: JSON.stringify({ mantraId: activeMantra.id, override: MANTRA_OVERRIDES[activeMantra.id] })
+          });
+          await fetch(PUBLIC_BASE_URL + '/api/tab-assignments', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + customMediaAdminToken },
+            body: JSON.stringify({ tabAssignments: SAVED_TAB_ASSIGNMENTS })
+          });
+        } catch (e) {}
+      }
+      renderAll();
+      const stEl = document.getElementById('editMantraStatus');
+      if (stEl) { stEl.textContent = 'Saved! Shared tabs stay automatically synced.'; stEl.classList.remove('hidden'); }
+    }
+
+    async function resetStandaloneMantraOverride() {
+      if (!customMediaAdminToken) return;
+      delete MANTRA_OVERRIDES[activeMantraId];
+      try {
+        localStorage.setItem('nitya_pathana_mantra_overrides_v1', JSON.stringify(MANTRA_OVERRIDES));
+      } catch (e) {}
+      if (canReachBackendApi() && customMediaAdminToken !== 'offline-local-session') {
+        try {
+          await fetch(PUBLIC_BASE_URL + '/api/mantras-override', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + customMediaAdminToken },
+            body: JSON.stringify({ mantraId: activeMantraId, override: null })
+          });
+        } catch (e) {}
+      }
+      closeStandaloneMantraEditor();
       renderAll();
     }
 
@@ -5592,9 +6904,7 @@ ${STANDALONE_TAILWIND_CSS}
 
     function setDeityFilter(cat) {
       deityFilter = cat;
-      const filtered = getFilteredMantras();
-      if (filtered.length > 0) activeMantraId = filtered[0].id;
-      renderAll();
+      selectMainTab(MAIN_CATEGORY_TABS[0].id);
     }
 
     function toggleDarkMode() {
@@ -5925,14 +7235,66 @@ ${STANDALONE_TAILWIND_CSS}
               : '<img src="' + u + '" alt="' + cap + '" class="max-h-full max-w-full object-contain" />';
             return '<div class="rounded-xl overflow-hidden border border-amber-500/30 bg-[#140E0B] text-white flex flex-col">'
               + '<div class="h-28 p-1.5 flex items-center justify-center bg-[#0D0907]">' + thumbHtml + '</div>'
-              + '<div class="p-2 bg-[#1C1410] border-t border-amber-500/20 flex items-center justify-between gap-2">'
-              + '<span class="text-[11px] text-amber-200 truncate">' + cap + '</span>'
-              + '<button type="button" data-slot-key="' + escAttr(slotKey) + '" data-img-id="' + escAttr(it.id) + '" onclick="removeStandaloneMediaImage(this.getAttribute(\\'data-slot-key\\'), this.getAttribute(\\'data-img-id\\'));" class="px-2 py-0.5 rounded bg-red-800/90 hover:bg-red-700 text-white text-[10px] font-semibold shrink-0 cursor-pointer">🗑 ಅಳಿಸಿ</button>'
+              + '<div class="p-2 bg-[#1C1410] border-t border-amber-500/20 space-y-1.5">'
+              + '<input type="text" value="' + cap + '" data-slot-key="' + escAttr(slotKey) + '" data-img-id="' + escAttr(it.id) + '" onblur="updateStandaloneMediaCaption(this.getAttribute(\\'data-slot-key\\'), this.getAttribute(\\'data-img-id\\'), this.value);" placeholder="Caption..." class="w-full px-2 py-1 text-[11px] rounded bg-stone-900 text-amber-100 border border-stone-700" />'
+              + '<div class="flex items-center justify-between gap-1.5">'
+              + '<div class="flex items-center gap-1">'
+              + '<button type="button" ' + (i <= 0 ? 'disabled' : '') + ' data-slot-key="' + escAttr(slotKey) + '" data-img-id="' + escAttr(it.id) + '" onclick="reorderStandaloneMediaImage(this.getAttribute(\\'data-slot-key\\'), this.getAttribute(\\'data-img-id\\'), \\'left\\');" class="px-2 py-0.5 rounded bg-stone-800 hover:bg-stone-700 disabled:opacity-35 text-amber-100 text-[10px] font-semibold cursor-pointer">←</button>'
+              + '<button type="button" ' + (i >= items.length - 1 ? 'disabled' : '') + ' data-slot-key="' + escAttr(slotKey) + '" data-img-id="' + escAttr(it.id) + '" onclick="reorderStandaloneMediaImage(this.getAttribute(\\'data-slot-key\\'), this.getAttribute(\\'data-img-id\\'), \\'right\\');" class="px-2 py-0.5 rounded bg-stone-800 hover:bg-stone-700 disabled:opacity-35 text-amber-100 text-[10px] font-semibold cursor-pointer">→</button>'
               + '</div>'
+              + '<button type="button" data-slot-key="' + escAttr(slotKey) + '" data-img-id="' + escAttr(it.id) + '" onclick="removeStandaloneMediaImage(this.getAttribute(\\'data-slot-key\\'), this.getAttribute(\\'data-img-id\\'));" class="px-2 py-0.5 rounded bg-red-800/90 hover:bg-red-700 text-white text-[10px] font-semibold shrink-0 cursor-pointer">🗑 Remove</button>'
+              + '</div></div>'
               + '</div>';
           }).join('');
         }
       }
+    }
+
+    async function reorderStandaloneMediaImage(slotKey, imageId, direction) {
+      if (!customMediaAdminToken || !slotKey || !imageId) return;
+      const list = Array.isArray(CUSTOM_MEDIA_MAP[slotKey]) ? CUSTOM_MEDIA_MAP[slotKey].slice() : [];
+      const idx = list.findIndex(function(it) { return it.id === imageId; });
+      if (idx === -1) return;
+      const nextIdx = direction === 'left' ? idx - 1 : idx + 1;
+      if (nextIdx < 0 || nextIdx >= list.length) return;
+      const tmp = list[idx]; list[idx] = list[nextIdx]; list[nextIdx] = tmp;
+      CUSTOM_MEDIA_MAP[slotKey] = list;
+      lsSet('nitya_pathana_offline_media_v1', JSON.stringify(CUSTOM_MEDIA_MAP));
+      if (canReachBackendApi() && customMediaAdminToken !== 'offline-local-session') {
+        try {
+          const res = await fetch(PUBLIC_BASE_URL + '/api/custom-media/reorder', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + customMediaAdminToken },
+            body: JSON.stringify({ slotKey: slotKey, imageId: imageId, direction: direction })
+          });
+          const data = await res.json().catch(function() { return {}; });
+          if (res.ok && data.customMediaMap) CUSTOM_MEDIA_MAP = data.customMediaMap;
+        } catch (e) {}
+      }
+      renderCustomMediaAdminModalBody();
+      renderAll();
+    }
+
+    async function updateStandaloneMediaCaption(slotKey, imageId, caption) {
+      if (!customMediaAdminToken || !slotKey || !imageId) return;
+      const list = Array.isArray(CUSTOM_MEDIA_MAP[slotKey]) ? CUSTOM_MEDIA_MAP[slotKey].slice() : [];
+      const idx = list.findIndex(function(it) { return it.id === imageId; });
+      if (idx === -1) return;
+      list[idx] = Object.assign({}, list[idx], { caption: String(caption || '').trim().slice(0, 220) });
+      CUSTOM_MEDIA_MAP[slotKey] = list;
+      lsSet('nitya_pathana_offline_media_v1', JSON.stringify(CUSTOM_MEDIA_MAP));
+      if (canReachBackendApi() && customMediaAdminToken !== 'offline-local-session') {
+        try {
+          const res = await fetch(PUBLIC_BASE_URL + '/api/custom-media/caption', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + customMediaAdminToken },
+            body: JSON.stringify({ slotKey: slotKey, imageId: imageId, caption: list[idx].caption })
+          });
+          const data = await res.json().catch(function() { return {}; });
+          if (res.ok && data.customMediaMap) CUSTOM_MEDIA_MAP = data.customMediaMap;
+        } catch (e) {}
+      }
+      renderAll();
     }
 
     async function unlockCustomMediaAdmin() {
@@ -6181,21 +7543,123 @@ ${STANDALONE_TAILWIND_CSS}
       } catch (e) {}
     }
 
+    function jumpToStandaloneSearchMatch(val) {
+      const rawQ = String(val || '').toLowerCase().trim();
+      if (!rawQ) return;
+      const allEff = getEffectiveMantras();
+      let matched = null;
+      const numMatch = rawQ.match(/(?:^|#|\\s)(\\d{1,2})(?:\\s|$|[.,!?])/);
+      if (numMatch) {
+        const num = parseInt(numMatch[1], 10);
+        matched = allEff.find(function(m) { return m.orderNumber === num; });
+      }
+      if (!matched) {
+        const q = normalizeStandaloneVoiceQuery(val) || rawQ;
+        matched = allEff.find(function(m) {
+          return m.titleKn.toLowerCase().indexOf(q) !== -1 ||
+            m.titleEn.toLowerCase().indexOf(q) !== -1 ||
+            String(m.titleSa || '').toLowerCase().indexOf(q) !== -1 ||
+            m.deitySpecificNameKn.toLowerCase().indexOf(q) !== -1 ||
+            m.deitySpecificNameEn.toLowerCase().indexOf(q) !== -1;
+        });
+        if (!matched) {
+          const words = q.split(/\\s+/).filter(function(w) { return w.length >= 2; });
+          if (words.length > 0) {
+            matched = allEff.find(function(m) {
+              const hay = (m.titleKn + ' ' + m.titleEn + ' ' + (m.titleSa || '') + ' ' + m.deitySpecificNameKn + ' ' + m.deitySpecificNameEn + ' ' + m.kannadaText).toLowerCase();
+              return words.some(function(w) { return hay.indexOf(w) !== -1; });
+            });
+          }
+        }
+      }
+      if (matched) selectMantraTab(matched.id);
+    }
+
     function renderAll() {
       const filtered = getFilteredMantras();
-      const activeMantra = MANTRAS.find(m => m.id === activeMantraId) || filtered[0] || MANTRAS[0];
-      const activeIdx = activeMantra ? filtered.findIndex(m => m.id === activeMantra.id) : -1;
+      const allEffective = getEffectiveMantras();
+      const byId = {};
+      allEffective.forEach(function(m) { byId[m.id] = m; });
+      const assignments = getEffectiveTabAssignments();
+      const activeMainTab = MAIN_CATEGORY_TABS.find(function(t) { return t.id === activeMainTabId; }) || MAIN_CATEGORY_TABS[0];
+      const activeSubIds = assignments[activeMainTab.id] || [];
+      const activeSubMantras = activeSubIds.map(function(id) { return byId[id]; }).filter(Boolean);
+      const activeMantra = byId[activeMantraId] || activeSubMantras[0] || filtered[0] || allEffective[0];
+      if (activeMantra) activeMantraId = activeMantra.id;
+      const activeIdx = activeMantra ? filtered.findIndex(function(m) { return m.id === activeMantra.id; }) : -1;
 
-      // Counts
-      document.getElementById('navTotalCount').textContent = MANTRAS.length;
-      document.getElementById('footerTotalCount').textContent = MANTRAS.length;
+      const footerCountEl = document.getElementById('footerTotalCount');
+      if (footerCountEl) footerCountEl.textContent = allEffective.length;
       const dropCountEl = document.getElementById('dropdownFilteredCount');
       if (dropCountEl) dropCountEl.textContent = filtered.length;
-      if (activeMantra) {
-        document.getElementById('topOrderIndicator').textContent = '#' + activeMantra.orderNumber + ' / ' + MANTRAS.length;
+
+      // Show/Hide ALL Admin-Only Controls Strictly Based on Unlock State
+      const isAdm = Boolean(customMediaAdminToken);
+      const adminBar = document.getElementById('standaloneAdminBar');
+      const adminBadge = document.getElementById('standaloneAdminBadge');
+      const adminHeroBtn = document.getElementById('standaloneMediaAdminBtn');
+      const adminEditBtn = document.getElementById('standaloneEditMantraBtn');
+      if (adminBar) { adminBar.classList.toggle('hidden', !isAdm); }
+      if (adminBadge) { adminBadge.classList.toggle('hidden', !isAdm); }
+      if (adminHeroBtn) { adminHeroBtn.classList.toggle('hidden', !isAdm); adminHeroBtn.classList.toggle('inline-flex', isAdm); }
+      if (adminEditBtn) { adminEditBtn.classList.toggle('hidden', !isAdm); adminEditBtn.classList.toggle('inline-flex', isAdm); }
+
+      // Row 1 — All Main Category Tabs + Devi Purana & Kunjika in ONE Single Line on Desktop (No Wrap, No Horizontal Scroll)
+      const mainRow = document.getElementById('mainTabsRow');
+      if (mainRow) {
+        const catHtml = MAIN_CATEGORY_TABS.map(function(tab) {
+          const act = tab.id === activeMainTab.id;
+          const tabLbl = getMainTabLabel(tab);
+          return '<button type="button" role="tab" data-tab-id="' + escAttr(tab.id) + '" title="' + escAttr(tabLbl) + '" aria-selected="' + act + '" onclick="selectMainTab(\\'' + escAttr(tab.id) + '\\');" class="hcmm-main-tab' + (tab.id === 'daily-mantras' ? ' hcmm-main-tab-nowrap' : '') + (act ? ' active' : '') + '">' + escAttr(tabLbl) + '</button>';
+        }).join('');
+        const extHtml = EXTERNAL_MAIN_NAV_LINKS.map(function(ext) {
+          const extLbl = getMainTabLabel(ext);
+          return '<a href="' + escAttr(ext.href) + '" target="_blank" rel="noopener noreferrer" data-tab-id="' + escAttr(ext.id) + '" title="' + escAttr(extLbl + ' — ' + ext.title) + '" class="hcmm-main-tab hcmm-main-tab-nowrap hcmm-ext-tab">' + escAttr(extLbl) + '</a>';
+        }).join('');
+        mainRow.innerHTML = catHtml + extHtml;
       }
 
-      // Top Dropdown Selector
+      // Row 2 — Properly Arranged Uniform Grid of Sub-Tabs Directly Below Main Tabs (Selected Language, NO # numbers, Zero horizontal scroll)
+      const subRow = document.getElementById('subTabsRow');
+      if (subRow) {
+        subRow.classList.remove('sub-cols-1', 'sub-cols-2', 'sub-cols-5', 'sub-cols-6');
+        const cnt = activeSubMantras.length;
+        subRow.classList.add(cnt <= 1 ? 'sub-cols-1' : cnt === 2 ? 'sub-cols-2' : cnt <= 5 ? 'sub-cols-5' : 'sub-cols-6');
+        if (cnt > 0) {
+          subRow.innerHTML = activeSubMantras.map(function(item) {
+            const act = activeMantra && item.id === activeMantra.id;
+            const cleanTitle = stripLeadingOrderMarker(getMantraTitle(item));
+            return '<button type="button" role="tab" title="' + escAttr(cleanTitle) + '" aria-selected="' + act + '" onclick="selectMantraTab(\\'' + escAttr(item.id) + '\\');" class="hcmm-sub-tab' + (act ? ' active' : '') + '"><span class="hcmm-sub-tab-text">' + escAttr(cleanTitle) + '</span></button>';
+          }).join('');
+        } else {
+          subRow.innerHTML = '<span class="text-xs text-stone-500 py-1 px-2">No mantras currently assigned to this category.</span>';
+        }
+      }
+
+      // Optional Main Tab Header Banner Carousel Slot (Hidden in public mode when empty)
+      const bannerHost = document.getElementById('standaloneMainTabBannerSlot');
+      if (bannerHost) {
+        const bannerHtml = wrapCarouselSlotHtml(mainTabHeroSlotKey(activeMainTab.id), getMainTabLabel(activeMainTab) + ' — Header Banner', 'hero', '', { hasBuiltInDefault: false, hideEmptyShell: true });
+        bannerHost.innerHTML = bannerHtml;
+      }
+
+      // Admin-Only Unassigned Entry Notice
+      const unassignedEl = document.getElementById('standaloneUnassignedNote');
+      if (unassignedEl && activeMantra) {
+        const assignedTabs = findMainTabsForMantra(activeMantra.id, assignments);
+        if (isAdm && assignedTabs.length === 0) {
+          unassignedEl.classList.remove('hidden');
+          unassignedEl.classList.add('flex');
+          unassignedEl.innerHTML = '<span>Admin note: This entry (#' + String(activeMantra.orderNumber).padStart(2, '0') + ') is not currently assigned to any Main Tab. It stays accessible in the dropdown.</span>'
+            + '<button type="button" onclick="openStandaloneMantraEditor();" class="px-2.5 py-1 rounded-md bg-amber-700 hover:bg-amber-800 text-white font-semibold cursor-pointer">Assign to Main Tab</button>';
+        } else {
+          unassignedEl.classList.add('hidden');
+          unassignedEl.classList.remove('flex');
+          unassignedEl.innerHTML = '';
+        }
+      }
+
+      // Existing #00–#59 Dropdown (Two-way synced with Main Tabs & Sub-Tabs)
       const dropdownEl = document.getElementById('topMantraDropdown');
       if (dropdownEl) {
         if (filtered.length === 0) {
@@ -6212,7 +7676,7 @@ ${STANDALONE_TAILWIND_CSS}
       const resetBtn = document.getElementById('topResetFilterBtn');
       const sInpVal = (document.getElementById('searchInput')?.value || '').trim();
       if (resetBtn) {
-        if (deityFilter !== 'all' || sInpVal) resetBtn.classList.remove('hidden');
+        if (sInpVal) resetBtn.classList.remove('hidden');
         else resetBtn.classList.add('hidden');
       }
 
@@ -6221,41 +7685,8 @@ ${STANDALONE_TAILWIND_CSS}
       if (topPrevBtn) topPrevBtn.disabled = activeIdx <= 0;
       if (topNextBtn) topNextBtn.disabled = activeIdx < 0 || activeIdx >= filtered.length - 1;
 
-      const adminBtn = document.getElementById('standaloneMediaAdminBtn');
-      if (adminBtn) {
-        if (customMediaAdminToken) {
-          adminBtn.textContent = '🔓 ಚಿತ್ರ/ವಿಡಿಯೋ ನಿರ್ವಹಣೆ (Unlocked)';
-          adminBtn.className = 'px-3 py-2 text-xs font-semibold rounded-xl border transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer bg-[#9A3412] text-white border-[#9A3412]';
-        } else {
-          adminBtn.textContent = '🖼️ ಚಿತ್ರ/ವಿಡಿಯೋ ಸೇರಿಸಿ';
-          adminBtn.className = 'px-3 py-2 text-xs font-semibold rounded-xl border transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer bg-[#FBF8F3] dark:bg-stone-800 border-[#9A3412]/40 text-[#9A3412] dark:text-amber-300 hover:bg-[#9A3412] hover:text-white';
-        }
-      }
-
-      // Top Nav Active State
-      ['all', 'ganesha', 'shiva', 'devi', 'saraswati_lakshmi'].forEach(cat => {
-        const btn = document.getElementById('top-nav-' + cat);
-        if (btn) {
-          btn.className = deityFilter === cat
-            ? 'hover:text-stone-900 dark:hover:text-stone-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer pb-0.5 text-[#9A3412] dark:text-amber-400 border-b-2 border-[#9A3412] dark:border-amber-400 font-semibold'
-            : 'hover:text-stone-900 dark:hover:text-stone-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer pb-0.5';
-        }
-      });
-
-      // Language Dropdown
       const langSelectEl = document.getElementById('langSelect');
       if (langSelectEl) langSelectEl.value = selectedLang;
-
-      // Horizontal Tabs Bar
-      document.getElementById('horizontalTabsBar').innerHTML = filtered.map(item => {
-        const isSelected = activeMantra && item.id === activeMantra.id;
-        return \`
-          <button type="button" onclick="selectMantraTab('\${item.id}')" class="px-3.5 py-2 rounded-xl border text-left transition-all flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer \${isSelected ? 'bg-[#9A3412] text-white border-[#9A3412] font-bold shadow-xs' : 'bg-[#FBF8F3] dark:bg-stone-800 text-stone-800 dark:text-stone-200 border-stone-200 dark:border-stone-700 hover:border-[#9A3412]'}">
-            <span class="font-mono text-xs font-bold \${isSelected ? 'text-amber-200' : 'text-[#9A3412] dark:text-amber-400'}">#\${String(item.orderNumber).padStart(2, '0')}</span>
-            <span class="text-xs sm:text-sm font-serif-sacred">\${getMantraTitle(item)}</span>
-          </button>
-        \`;
-      }).join('');
 
       renderRightWorkspace();
     }
@@ -7150,7 +8581,17 @@ ${STANDALONE_TAILWIND_CSS}
   const standaloneHtmlCode = useMemo(() => {
     if (!isOpen || !isUnlocked || activeTab !== "html") return "";
     return buildStandaloneHtml();
-  }, [mantras, isOpen, isUnlocked, activeTab, customMediaBundle, hiddenDefaultSlots]);
+  }, [mantras, isOpen, isUnlocked, activeTab, customMediaBundle, hiddenDefaultSlots, mantraOverrides, tabAssignments]);
+
+  const countTextLines = (s: string): number => {
+    if (!s) return 0;
+    let count = 1;
+    let pos = -1;
+    while ((pos = s.indexOf("\n", pos + 1)) !== -1) count++;
+    return count;
+  };
+
+  const standaloneHtmlLineCount = useMemo(() => countTextLines(standaloneHtmlCode), [standaloneHtmlCode]);
 
   const assembleCompleteHtmlParts = (
     pack: { chunks: string[]; imgCount: number; vidCount: number; totalCount: number; byteLength: number },
@@ -7160,27 +8601,30 @@ ${STANDALONE_TAILWIND_CSS}
       inlineDataByUrl: Record<string, string>;
     }
   ): { parts: string[]; totalBytes: number; lineCount: number } => {
-    const shell =
-      bundle && bundle !== customMediaBundle
-        ? buildStandaloneHtml(bundle)
-        : standaloneHtmlCode || buildStandaloneHtml(bundle);
+    const usingCachedShell = !(bundle && bundle !== customMediaBundle) && Boolean(standaloneHtmlCode);
+    const shell = usingCachedShell ? standaloneHtmlCode : buildStandaloneHtml(bundle);
+    const baseLines = usingCachedShell ? standaloneHtmlLineCount : countTextLines(shell);
     const marker = "<!--HCMM_EMBEDDED_MEDIA_PACKS-->";
     const idx = shell.indexOf(marker);
     if (idx < 0) {
-      return { parts: [shell], totalBytes: shell.length, lineCount: shell.split("\n").length };
+      return { parts: [shell], totalBytes: shell.length, lineCount: baseLines };
     }
     const parts: string[] = [shell.slice(0, idx)];
     let totalBytes = parts[0].length;
+    let addedLines = 0;
     for (let i = 0; i < pack.chunks.length; i++) {
-      const openTag = `<script type="application/json" class="hcmm-media-pack">`;
-      const closeTag = `</script>\n  `;
-      parts.push(openTag, pack.chunks[i], closeTag);
-      totalBytes += openTag.length + pack.chunks[i].length + closeTag.length;
+      // Split each ~10 MB single-line JSON pack into one entry per line so code editors & parsers never choke
+      const multilineChunk = pack.chunks[i].replace(/,"\//g, ',\n"/');
+      addedLines += countTextLines(multilineChunk);
+      const openTag = `<script type="application/json" class="hcmm-media-pack">\n`;
+      const closeTag = `\n</script>\n  `;
+      parts.push(openTag, multilineChunk, closeTag);
+      totalBytes += openTag.length + multilineChunk.length + closeTag.length;
     }
     const tail = shell.slice(idx + marker.length);
     parts.push(tail);
     totalBytes += tail.length;
-    const lineCount = shell.split("\n").length + pack.chunks.length;
+    const lineCount = baseLines + addedLines + pack.chunks.length * 2;
     return { parts, totalBytes, lineCount };
   };
 
@@ -7190,6 +8634,8 @@ ${STANDALONE_TAILWIND_CSS}
     if (!isOpen || !isUnlocked || activeTab !== "json") return "";
     return JSON.stringify(mantras, null, 2);
   }, [mantras, isOpen, isUnlocked, activeTab]);
+
+  const jsonExportLineCount = useMemo(() => countTextLines(jsonExportCode), [jsonExportCode]);
 
   // Complete literal React + TypeScript source code of the entire application
   const buildReactSourceSummary = (sources: RawReactSourceBundle | null) => {
@@ -7273,6 +8719,9 @@ export const MANTRAS_DATA = ${JSON.stringify(mantras, null, 2)};
     return buildReactSourceSummary(rawReactSources);
   }, [mantras, isOpen, isUnlocked, activeTab, rawReactSources]);
 
+  const reactSourceLineCount = useMemo(() => countTextLines(reactSourceSummaryCode), [reactSourceSummaryCode]);
+  const manualCopyLineCount = useMemo(() => countTextLines(manualCopyText), [manualCopyText]);
+
   // Synchronous ClipboardEvent fallback (requires BOTH event interception AND execCommand success — never falsely reports copied)
   const copyViaEventSync = (text: string): boolean => {
     let copiedViaEvent = false;
@@ -7341,7 +8790,12 @@ export const MANTRAS_DATA = ${JSON.stringify(mantras, null, 2)};
   };
 
   const copyTextWithFallback = async (text: string) => {
-    // 1. Modern Async Clipboard API FIRST — handles large ~43 MB HTML reliably without synchronous execCommand timeouts or silent drops
+    // 1. Synchronous ClipboardEvent copy FIRST — preserves click gesture inside AI Studio preview iframes without async expiry
+    if (copyViaEventSync(text)) {
+      const verified = await verifyClipboardIfPermitted(text.length);
+      if (verified) return true;
+    }
+    // 2. Async Clipboard API fallback (works cleanly in standalone/full tabs outside restricted iframes)
     try {
       if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
         await navigator.clipboard.writeText(text);
@@ -7349,11 +8803,6 @@ export const MANTRAS_DATA = ${JSON.stringify(mantras, null, 2)};
         if (verified) return true;
       }
     } catch {}
-    // 2. Fallback to strict ClipboardEvent copy (only succeeds if both event setData AND execCommand return true)
-    if (copyViaEventSync(text)) {
-      const verified = await verifyClipboardIfPermitted(text.length);
-      if (verified) return true;
-    }
     // 3. Only use hidden textarea for small texts (<2 MB) so large HTML never freezes the browser tab
     if (text.length < 2_000_000) {
       try {
@@ -7373,6 +8822,149 @@ export const MANTRAS_DATA = ${JSON.stringify(mantras, null, 2)};
       } catch {}
     }
     return false;
+  };
+
+  const triggerBlobDownload = (
+    content: string | string[],
+    filenameOverride?: string,
+    mimeOverride?: string,
+    keepUrlAlive?: boolean
+  ): string => {
+    const filename =
+      filenameOverride ||
+      (activeTab === "html"
+        ? "nitya-pathana-complete-2k.html"
+        : activeTab === "react"
+        ? "nitya-pathana-full-react-source.tsx"
+        : "nitya-pathana-mantras.json");
+    const mime =
+      mimeOverride ||
+      (activeTab === "html"
+        ? "text/html;charset=utf-8"
+        : activeTab === "react"
+        ? "text/typescript;charset=utf-8"
+        : "application/json;charset=utf-8");
+
+    const blob = new Blob(Array.isArray(content) ? content : [content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.rel = "noopener";
+    a.style.display = "none";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    if (!keepUrlAlive) {
+      setTimeout(() => {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {}
+      }, 60000);
+    }
+    return url;
+  };
+
+  const buildHostedHtmlPayload = async () => {
+    const cleanBase = normalizeMediaBaseUrl(hostedMediaBaseUrl);
+    const bundle = await fetchLatestCustomMediaBundle().catch(() => customMediaBundle);
+    const html = buildStandaloneHtml(bundle, { hostedMediaBaseUrl: cleanBase });
+    const kb = Math.max(1, Math.round(html.length / 1024));
+    const lines = countTextLines(html).toLocaleString();
+    return {
+      html,
+      cleanBase,
+      stats: `${kb.toLocaleString()} KB · ${lines} lines · Build v56-low-mem-multiline · Media URL: ${cleanBase}`,
+    };
+  };
+
+  const handleCopyHostedHtml = async () => {
+    setHostedFeedback("");
+    setManualCopyText("");
+    setCopyFeedbackMode("none");
+    setIsCopyingHosted(true);
+    try {
+      const { html, cleanBase, stats } = await buildHostedHtmlPayload();
+      handleHostedMediaUrlChange(cleanBase);
+      const ok = await copyTextWithFallback(html);
+      if (ok) {
+        setHostedCopied(true);
+        setHostedFeedback(`✅ Fast Hosted HTML Copied! (${stats}). Paste it straight into your website builder HTML box.`);
+        setTimeout(() => setHostedCopied(false), 4500);
+      } else {
+        setManualCopyText(html);
+        setCopyFeedbackMode("manual_copy");
+        setHostedFeedback(`Press Ctrl+C inside the box below to copy (${stats}).`);
+        setTimeout(() => {
+          if (manualCopyTextareaRef.current) {
+            manualCopyTextareaRef.current.focus();
+            manualCopyTextareaRef.current.select();
+          }
+        }, 60);
+      }
+    } catch {
+      setHostedFeedback("Could not generate the hosted HTML right now. Please try again.");
+    } finally {
+      setIsCopyingHosted(false);
+    }
+  };
+
+  const handleDownloadHostedHtml = () => {
+    setHostedFeedback("");
+    try {
+      const cleanBase = normalizeMediaBaseUrl(hostedMediaBaseUrl);
+      const html = buildStandaloneHtml(customMediaBundle, { hostedMediaBaseUrl: cleanBase });
+      const kb = Math.max(1, Math.round(html.length / 1024));
+      const lines = countTextLines(html).toLocaleString();
+      const stats = `${kb.toLocaleString()} KB · ${lines} lines · Build v56-low-mem-multiline · Media URL: ${cleanBase}`;
+      handleHostedMediaUrlChange(cleanBase);
+      triggerBlobDownload(html, "nitya-pathana-hosted-fast.html", "text/html;charset=utf-8");
+      setHostedFeedback(`📥 Downloaded nitya-pathana-hosted-fast.html (${stats}).`);
+    } catch {
+      setHostedFeedback("Could not download the hosted HTML right now. Please try again.");
+    }
+  };
+
+  const handleDownloadRelativeIndexHtml = () => {
+    setHostedFeedback("");
+    try {
+      const html = buildStandaloneHtml(customMediaBundle, { hostedMediaBaseUrl: "." });
+      const mb = (html.length / (1024 * 1024)).toFixed(2);
+      const lines = countTextLines(html).toLocaleString();
+      triggerBlobDownload(html, "index.html", "text/html;charset=utf-8");
+      setHostedFeedback(
+        `📥 Downloaded index.html (${mb} MB · ${lines} lines · relative ./ paths). Place index.html inside the unzipped nitya-pathana-media folder alongside deity-art/ and assets/, then upload that folder once.`
+      );
+    } catch {
+      setHostedFeedback("Could not generate index.html right now. Please try again.");
+    }
+  };
+
+  const handleCopyWixEmbedSnippet = async () => {
+    setHostedFeedback("");
+    setManualCopyText("");
+    setCopyFeedbackMode("none");
+    const cleanUrl = normalizePageUrl(hostedPageUrl);
+    handleHostedPageUrlChange(cleanUrl);
+    const snippet = buildWixEmbedSnippet(cleanUrl);
+    const ok = await copyTextWithFallback(snippet);
+    if (ok) {
+      setWixSnippetCopied(true);
+      setHostedFeedback(
+        `✅ Copied Tiny Wix Embed Code (${snippet.length} bytes) pointing to ${cleanUrl}. Paste it into Wix Studio #html1 → Enter Code.`
+      );
+      setTimeout(() => setWixSnippetCopied(false), 4500);
+    } else {
+      setManualCopyText(snippet);
+      setCopyFeedbackMode("manual_copy");
+      setHostedFeedback(`Press Ctrl+C inside the box below to copy the tiny ${snippet.length}-byte Wix embed code.`);
+      setTimeout(() => {
+        if (manualCopyTextareaRef.current) {
+          manualCopyTextareaRef.current.focus();
+          manualCopyTextareaRef.current.select();
+        }
+      }, 60);
+    }
   };
 
   if (!isOpen) return null;
@@ -7843,7 +9435,7 @@ export const MANTRAS_DATA = ${JSON.stringify(mantras, null, 2)};
           textToCopy = assembled.parts.join("");
           const mb = (assembled.totalBytes / (1024 * 1024)).toFixed(1);
           const lines = assembled.lineCount.toLocaleString();
-          verifiedStats = `${mb} MB · ${lines} lines · ${pack.imgCount} Crisp HD Images + ${pack.vidCount} HD Videos Embedded`;
+          verifiedStats = `${mb} MB · ${lines} lines · Build v56-low-mem-multiline · ${pack.imgCount} Crisp HD Images + ${pack.vidCount} HD Videos Embedded`;
         } catch {
           setImagePackError("Could not load embedded HD images & animation videos. Please click Retry and try again.");
           return;
@@ -7860,12 +9452,14 @@ export const MANTRAS_DATA = ${JSON.stringify(mantras, null, 2)};
         setCopied(true);
         setTimeout(() => {
           setCopied(false);
-          setCopyFeedbackMode("none");
-        }, 4000);
+        }, 4500);
       } else if (textToCopy.length >= 2_000_000) {
-        triggerBlobDownload(htmlParts || textToCopy);
+        const url = triggerBlobDownload(htmlParts || textToCopy, "nitya-pathana-complete-2k.html", "text/html;charset=utf-8", true);
+        if (verifiedStats) {
+          savePreparedCompleteDownload(url, verifiedStats);
+          setDownloadConfirmInfo(verifiedStats);
+        }
         setCopyFeedbackMode("downloaded_notice");
-        if (verifiedStats) setDownloadConfirmInfo(verifiedStats);
         setCopied(false);
       } else {
         setManualCopyText(textToCopy);
@@ -7884,46 +9478,41 @@ export const MANTRAS_DATA = ${JSON.stringify(mantras, null, 2)};
     }
   };
 
-  const triggerBlobDownload = (content: string | string[]) => {
-    const filename =
-      activeTab === "html"
-        ? "nitya-pathana-complete-2k.html"
-        : activeTab === "react"
-        ? "nitya-pathana-full-react-source.tsx"
-        : "nitya-pathana-mantras.json";
-    const mime =
-      activeTab === "html"
-        ? "text/html;charset=utf-8"
-        : activeTab === "react"
-        ? "text/typescript;charset=utf-8"
-        : "application/json;charset=utf-8";
-
-    const blob = new Blob(Array.isArray(content) ? content : [content], { type: mime });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    a.rel = "noopener";
-    a.style.display = "none";
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => {
-      try {
-        URL.revokeObjectURL(url);
-      } catch {}
-    }, 60000);
+  const savePreparedCompleteDownload = (url: string, label: string) => {
+    setPreparedCompleteDownload((prev) => {
+      if (prev?.url && prev.url !== url) {
+        try { URL.revokeObjectURL(prev.url); } catch {}
+      }
+      return { url, label };
+    });
   };
 
   const handleDownloadFile = async () => {
     setDownloadConfirmInfo("");
+    if (activeTab === "html" && embeddedImagePack) {
+      // Synchronous path preserves browser user-click gesture inside iframes!
+      if (embeddedImagePack.imgCount < 300 || embeddedImagePack.vidCount < 3) {
+        packPromiseRef.current = null;
+        setEmbeddedImagePack(null);
+        setImagePackError(`Only ${embeddedImagePack.imgCount} images and ${embeddedImagePack.vidCount} videos loaded. Please click Retry Loading Images & Videos.`);
+        return;
+      }
+      const assembled = assembleCompleteHtmlParts(embeddedImagePack, customMediaBundle);
+      const mb = (assembled.totalBytes / (1024 * 1024)).toFixed(1);
+      const lines = assembled.lineCount.toLocaleString();
+      const label = `${mb} MB · ${lines} lines · ${embeddedImagePack.imgCount} Crisp HD Images + ${embeddedImagePack.vidCount} HD Videos Embedded`;
+      const url = triggerBlobDownload(assembled.parts, "nitya-pathana-complete-2k.html", "text/html;charset=utf-8", true);
+      savePreparedCompleteDownload(url, label);
+      setDownloadConfirmInfo(label);
+      return;
+    }
     setIsCopyingHtml(true);
     try {
       let content: string | string[] = getCurrentCode();
       if (activeTab === "html") {
         try {
           const [pack, bundle] = await Promise.all([
-            embeddedImagePack ? Promise.resolve(embeddedImagePack) : ensureImagePackLoaded(),
+            ensureImagePackLoaded(),
             fetchLatestCustomMediaBundle(),
           ]);
           if (!pack || pack.imgCount < 300 || pack.vidCount < 3) {
@@ -7936,7 +9525,11 @@ export const MANTRAS_DATA = ${JSON.stringify(mantras, null, 2)};
           content = assembled.parts;
           const mb = (assembled.totalBytes / (1024 * 1024)).toFixed(1);
           const lines = assembled.lineCount.toLocaleString();
-          setDownloadConfirmInfo(`${mb} MB · ${lines} lines · ${pack.imgCount} Crisp HD Images + ${pack.vidCount} HD Videos Embedded`);
+          const label = `${mb} MB · ${lines} lines · ${pack.imgCount} Crisp HD Images + ${pack.vidCount} HD Videos Embedded`;
+          const url = triggerBlobDownload(content, "nitya-pathana-complete-2k.html", "text/html;charset=utf-8", true);
+          savePreparedCompleteDownload(url, label);
+          setDownloadConfirmInfo(label);
+          return;
         } catch {
           setImagePackError("Could not load embedded images & animations. Please click Retry and try again.");
           return;
@@ -8175,9 +9768,14 @@ export const MANTRAS_DATA = ${JSON.stringify(mantras, null, 2)};
                         <Check className="w-3.5 h-3.5 text-emerald-600" />
                         <span>
                           {activeTab === "html"
-                            ? `ಕಾಪಿ ಆಗಿದೆ! (Copied Complete 2K HD HTML with All ${embeddedImagePack ? embeddedImagePack.totalCount : 335} Images & Videos!)`
+                            ? `ಕಾಪಿ ಆಗಿದೆ! (Copied Full HTML — ${embeddedImagePack ? embeddedImagePack.imgCount : 352} Images + ${embeddedImagePack ? embeddedImagePack.vidCount : 3} Videos)`
                             : "ಕಾಪಿ ಆಗಿದೆ! (Copied Full Code!)"}
                         </span>
+                      </>
+                    ) : copyFeedbackMode === "downloaded_notice" && activeTab === "html" ? (
+                      <>
+                        <Download className="w-3.5 h-3.5 text-amber-700" />
+                        <span>Saved Complete HD .html (Open in Notepad → Ctrl+A → Ctrl+C)</span>
                       </>
                     ) : isCopyingHtml || (activeTab === "html" && isLoadingImagePack) ? (
                       <>
@@ -8193,7 +9791,7 @@ export const MANTRAS_DATA = ${JSON.stringify(mantras, null, 2)};
                         <Copy className="w-3.5 h-3.5" />
                         <span>
                           {activeTab === "html"
-                            ? `Copy Complete HD HTML (All ${embeddedImagePack ? embeddedImagePack.totalCount : 335} Crisp Images & 3 Videos)`
+                            ? `Copy Complete Offline HTML (${embeddedImagePack ? embeddedImagePack.imgCount : 352} Images + ${embeddedImagePack ? embeddedImagePack.vidCount : 3} Videos)`
                             : "ಸಂಪೂರ್ಣ ಕೋಡ್ ಕಾಪಿ ಮಾಡಿ (Copy Full Code)"}
                         </span>
                       </>
@@ -8216,7 +9814,7 @@ export const MANTRAS_DATA = ${JSON.stringify(mantras, null, 2)};
                         <Download className="w-3.5 h-3.5" />
                         <span>
                           {activeTab === "html"
-                            ? `Download Complete 2K HD .html (All ${embeddedImagePack ? embeddedImagePack.totalCount : 335} Original Images & 3 Videos)`
+                            ? `Download Complete HD .html (${embeddedImagePack ? embeddedImagePack.imgCount : 352} Images + ${embeddedImagePack ? embeddedImagePack.vidCount : 3} Videos)`
                             : "ಡೌನ್‌ಲೋಡ್ (Download File)"}
                         </span>
                       </>
@@ -8459,9 +10057,11 @@ export const MANTRAS_DATA = ${JSON.stringify(mantras, null, 2)};
               /* TABS 1, 2, 4: Complete Program Status & Non-Truncating Safe Viewer */
               (() => {
                 const fullCode = getCurrentCode();
-                const embeddedCount =
-                  (embeddedImagePack ? embeddedImagePack.totalCount : 0) +
+                const embeddedImgCount =
+                  (embeddedImagePack ? embeddedImagePack.imgCount : 0) +
                   Object.keys(customMediaBundle.inlineDataByUrl || {}).length;
+                const embeddedVidCount = embeddedImagePack ? embeddedImagePack.vidCount : 0;
+                const embeddedCount = embeddedImgCount + embeddedVidCount;
                 const customUploadedCount = Object.values(
                   customMediaBundle.customMediaMap || {}
                 ).reduce((acc, arr) => acc + (arr ? arr.length : 0), 0);
@@ -8471,7 +10071,7 @@ export const MANTRAS_DATA = ${JSON.stringify(mantras, null, 2)};
                   activeTab === "html" && embeddedCount > 0
                     ? fullCode.replace(
                         "const IMG_PACK = {};",
-                        `const IMG_PACK = { /* All ${embeddedCount} original crisp 2K HD images & 3 original HD animation videos (~50 MB) are injected cleanly on Copy/Download */ };`
+                        `const IMG_PACK = { /* All ${embeddedImgCount} original crisp HD images & ${embeddedVidCount} original HD animation videos (~39 MB) are injected cleanly on Copy/Download */ };`
                       )
                     : fullCode;
                 const previewText = isTruncated
@@ -8479,16 +10079,21 @@ export const MANTRAS_DATA = ${JSON.stringify(mantras, null, 2)};
                   : previewBase;
                 return (
                   <div className="space-y-3">
-                    <div className="p-4 rounded-xl bg-amber-50 dark:bg-stone-800/80 border border-amber-300 dark:border-stone-700 space-y-2.5 text-xs text-stone-800 dark:text-stone-200">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <strong className="text-sm">
+                    <div className="p-4 sm:p-5 rounded-xl bg-amber-50 dark:bg-stone-800/80 border-2 border-amber-400/90 dark:border-amber-600/70 space-y-3 text-xs text-stone-800 dark:text-stone-200">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="space-y-1">
+                          <strong className="text-sm block text-amber-950 dark:text-amber-200">
                             {activeTab === "html"
-                              ? "ಸಂಪೂರ್ಣ ಇಂಟರಾಕ್ಟಿವ್ ವೆಬ್‌ಸೈಟ್ HTML (ಎಲ್ಲಾ ಚಿತ್ರಗಳ ಸಹಿತ Complete Offline-Ready HTML):"
+                              ? "★ Complete All-in-One Program HTML — Everything Included in One File (Build v56):"
                               : activeTab === "react"
                               ? "ಸಂಪೂರ್ಣ React + TypeScript ಪ್ರೋಗ್ರಾಂ ಕೋಡ್ (Full React Application Source Code):"
                               : `ಎಲ್ಲಾ ${mantras.length} ಮಂತ್ರಗಳ JSON ಡೇಟಾ (Complete ${mantras.length} Mantras JSON Dataset):`}
                           </strong>
+                          {activeTab === "html" && (
+                            <span className="text-[11px] text-stone-700 dark:text-stone-300 block leading-relaxed">
+                              Just like before: <strong>one single self-contained HTML program (~40 MB)</strong> with <strong>ALL {embeddedImgCount > 0 ? embeddedImgCount : 352} images &amp; ALL {embeddedVidCount > 0 ? embeddedVidCount : 3} videos with audio already baked inside</strong>, plus <strong>Dinada Mantragalu</strong>, localized <strong>Devi Purana</strong> &amp; <strong>Kunjika</strong>, and all {mantras.length} mantras. <strong>You do NOT need to upload images or videos to each page or stanza.</strong>
+                            </span>
+                          )}
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
                           {activeTab === "html" && (
@@ -8502,9 +10107,9 @@ export const MANTRAS_DATA = ${JSON.stringify(mantras, null, 2)};
                               }`}
                             >
                               {isLoadingImagePack
-                                ? `⏳ Loading all 332 crisp HD images & 3 HD videos (${packLoadProgress}/4)...`
+                                ? `⏳ Loading all 352 crisp HD images & 3 HD videos (${packLoadProgress}/4)...`
                                 : embeddedCount > 0
-                                ? `✅ Ready: All ${embeddedCount} Crisp HD Images & 3 HD Videos${customUploadedCount > 0 ? ` (+${customUploadedCount} Custom)` : ""} Embedded`
+                                ? `✅ Ready (v56): ${embeddedImgCount} HD Images & ${embeddedVidCount} HD Videos${customUploadedCount > 0 ? ` (+${customUploadedCount} Custom)` : ""} Embedded`
                                 : imagePackError || "⚠️ Image Pack Pending"}
                             </span>
                           )}
@@ -8522,7 +10127,12 @@ export const MANTRAS_DATA = ${JSON.stringify(mantras, null, 2)};
                           )}
                           <span className="font-mono text-[11px] px-2.5 py-1 rounded bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 font-bold">
                             {(() => {
-                              const lineCount = fullCode ? fullCode.split("\n").length : 0;
+                              const lineCount =
+                                activeTab === "html"
+                                  ? standaloneHtmlLineCount
+                                  : activeTab === "react"
+                                  ? reactSourceLineCount
+                                  : jsonExportLineCount;
                               const totalChars =
                                 activeTab === "html"
                                   ? fullCode.length + estimatedEmbeddedPackBytes
@@ -8537,21 +10147,70 @@ export const MANTRAS_DATA = ${JSON.stringify(mantras, null, 2)};
                         </div>
                       </div>
 
+                      {activeTab === "html" && (
+                        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                          <button
+                            type="button"
+                            onClick={handleCopyCode}
+                            disabled={isLoadingImagePack || isCopyingHtml}
+                            className="px-4 py-2 text-xs font-semibold rounded-lg bg-[#9A2B1E] hover:bg-[#7D2218] text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 shadow-xs"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>
+                              Copy Complete Full HTML ({embeddedImgCount > 0 ? embeddedImgCount : 352} Images + {embeddedVidCount > 0 ? embeddedVidCount : 3} Videos Included)
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleDownloadFile}
+                            disabled={isLoadingImagePack || isCopyingHtml}
+                            className="px-3.5 py-2 text-xs font-semibold rounded-lg border border-[#9A2B1E] bg-white dark:bg-stone-900 text-[#9A2B1E] dark:text-amber-300 hover:bg-[#9A2B1E] hover:text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>
+                              Download Complete .html (~40 MB)
+                            </span>
+                          </button>
+                        </div>
+                      )}
+
                       {downloadConfirmInfo && copyFeedbackMode === "copied" && (
                         <div className="p-3 rounded-lg bg-emerald-100/95 dark:bg-emerald-950/70 border border-emerald-400 text-xs text-emerald-950 dark:text-emerald-100">
-                          <strong>✅ Copied to Clipboard:</strong> {downloadConfirmInfo}
+                          <strong>✅ Copied Complete Self-Contained HTML:</strong> {downloadConfirmInfo}. Every image and video is embedded directly inside the copied code. If your website editor ignores a ~40 MB clipboard paste, use <strong>Download Complete .html</strong> instead.
                         </div>
                       )}
 
                       {downloadConfirmInfo && copyFeedbackMode === "downloaded_notice" && (
-                        <div className="p-3 rounded-lg bg-amber-100/95 dark:bg-amber-950/70 border border-amber-400 text-xs text-amber-950 dark:text-amber-100">
-                          <strong>📥 Browser Blocked Direct Clipboard Copy — Exact File Saved Instead:</strong> {downloadConfirmInfo}. Open the downloaded <code className="font-mono">nitya-pathana-complete-2k.html</code> in Notepad (or TextEdit), press <strong>Ctrl+A → Ctrl+C</strong>, and paste it into your website so you get the exact same crisp HD images &amp; videos.
+                        <div className="p-3 rounded-lg bg-amber-100/95 dark:bg-amber-950/70 border border-amber-400 text-xs text-amber-950 dark:text-amber-100 flex flex-wrap items-center justify-between gap-2">
+                          <span>
+                            <strong>📥 Complete File Ready (All 352 Images &amp; 3 Videos Included):</strong> {downloadConfirmInfo}. Open the downloaded <code className="font-mono">nitya-pathana-complete-2k.html</code> in Notepad (or TextEdit), press <strong>Ctrl+A → Ctrl+C</strong>, or open the file directly in your browser.
+                          </span>
+                          {preparedCompleteDownload?.url && (
+                            <a
+                              href={preparedCompleteDownload.url}
+                              download="nitya-pathana-complete-2k.html"
+                              className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              <span>Direct Save: nitya-pathana-complete-2k.html</span>
+                            </a>
+                          )}
                         </div>
                       )}
 
                       {downloadConfirmInfo && copyFeedbackMode === "none" && (
-                        <div className="p-3 rounded-lg bg-emerald-100/95 dark:bg-emerald-950/70 border border-emerald-400 text-xs text-emerald-950 dark:text-emerald-100">
-                          <strong>✅ Complete Original 2K HD HTML Ready:</strong> {downloadConfirmInfo}
+                        <div className="p-3 rounded-lg bg-emerald-100/95 dark:bg-emerald-950/70 border border-emerald-400 text-xs text-emerald-950 dark:text-emerald-100 flex flex-wrap items-center justify-between gap-2">
+                          <span><strong>✅ Complete Original 2K HD HTML Ready:</strong> {downloadConfirmInfo}</span>
+                          {preparedCompleteDownload?.url && (
+                            <a
+                              href={preparedCompleteDownload.url}
+                              download="nitya-pathana-complete-2k.html"
+                              className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              <span>Direct Save: nitya-pathana-complete-2k.html</span>
+                            </a>
+                          )}
                         </div>
                       )}
 
@@ -8559,7 +10218,7 @@ export const MANTRAS_DATA = ${JSON.stringify(mantras, null, 2)};
                         <div className="p-3 rounded-lg bg-amber-100/90 dark:bg-amber-950/60 border border-amber-400 space-y-2">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="text-xs font-bold text-amber-950 dark:text-amber-200">
-                              Press Ctrl+C (or Cmd+C) inside the selected box below to copy the complete {manualCopyText.split("\n").length.toLocaleString()}-line HTML ({downloadConfirmInfo || "All 332 Original 2K HD Images & 3 HD Videos Embedded"}):
+                              Press Ctrl+C (or Cmd+C) inside the selected box below to copy the complete {manualCopyLineCount.toLocaleString()}-line HTML ({downloadConfirmInfo || "All 352 Original 2K HD Images & 3 HD Videos Embedded"}):
                             </span>
                             <div className="flex items-center gap-1.5 shrink-0">
                               <button
@@ -8596,7 +10255,7 @@ export const MANTRAS_DATA = ${JSON.stringify(mantras, null, 2)};
 
                       <div className="flex items-center justify-between pt-1">
                         <span className="text-[11px] font-medium text-stone-600 dark:text-stone-400">
-                          ✅ Full Native 2K HD Clarity: includes ALL 332 studio-crisp images, ALL 3 HD 24fps animation videos &amp; interactive Vite Google Maps with My Location inside one file.
+                          ✅ Full Native 2K HD Clarity: includes ALL {embeddedImgCount > 0 ? embeddedImgCount : 352} studio-crisp images, ALL {embeddedVidCount > 0 ? embeddedVidCount : 3} HD 24fps animation videos &amp; interactive Vite Google Maps with My Location inside one file.
                         </span>
                         <button
                           type="button"
@@ -8608,12 +10267,157 @@ export const MANTRAS_DATA = ${JSON.stringify(mantras, null, 2)};
                       </div>
                     </div>
 
+                    {activeTab === "html" && (
+                      <details className="rounded-xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-400/60 dark:border-emerald-700/60 text-xs text-stone-800 dark:text-stone-200">
+                        <summary className="px-4 py-3 font-semibold text-emerald-950 dark:text-emerald-200 cursor-pointer flex flex-wrap items-center justify-between gap-2 select-none">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Globe className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                            <span>Optional: Separate Wix Studio Hosting (only if your website builder blocks pasting a ~40 MB file)</span>
+                          </span>
+                          <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-white dark:bg-stone-900 border border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200">
+                            Expand
+                          </span>
+                        </summary>
+                        <div className="px-4 pb-4 pt-1 space-y-3.5 border-t border-emerald-300/60 dark:border-emerald-800/60">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="space-y-0.5">
+                            <p className="text-[11px] text-stone-700 dark:text-stone-300 leading-relaxed">
+                              If Wix Studio&apos;s <strong>Enter Code</strong> box clears a large paste, use this lighter split package instead: unzip the single Media Zip once (all 352 images + 3 videos already organized inside), place <strong>index.html</strong> beside those folders, upload once, and connect with the tiny <strong>~400-byte Wix Embed Code</strong>.
+                            </p>
+                          </div>
+                          <span className="font-mono text-[11px] px-2.5 py-1 rounded bg-white dark:bg-stone-900 border border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200 font-bold shrink-0">
+                            Build v56 · ~1.3 MB index.html
+                          </span>
+                        </div>
+
+                        {/* Step 1 & 2: Ready-to-host folder */}
+                        <div className="p-3 rounded-lg bg-white/80 dark:bg-stone-900/70 border border-emerald-300/70 dark:border-emerald-800 flex flex-wrap items-center justify-between gap-2.5">
+                          <span className="text-[11px] text-stone-700 dark:text-stone-300">
+                            <strong>Step 1 &amp; 2:</strong> Unzip the Media Zip, put <strong>index.html</strong> inside the same folder (next to <code className="font-mono">deity-art/</code> and <code className="font-mono">assets/</code>), and upload that folder once.
+                          </span>
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <a
+                              href="/api/download-media-zip"
+                              download="nitya-pathana-media.zip"
+                              className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-emerald-700 dark:border-emerald-500 bg-white dark:bg-stone-900 text-emerald-900 dark:text-emerald-200 hover:bg-emerald-700 hover:text-white transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              <span>1. Media Zip (~29 MB)</span>
+                            </a>
+                            <button
+                              type="button"
+                              onClick={handleDownloadRelativeIndexHtml}
+                              disabled={isCopyingHosted}
+                              className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white transition-colors inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              <span>2. Download index.html (~1.3 MB)</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Step 3: Tiny Wix Embed Code */}
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
+                          <div className="md:col-span-7 space-y-1">
+                            <label htmlFor="hostedPageUrlInput" className="block text-[11px] font-semibold text-stone-800 dark:text-stone-200">
+                              Step 3: Your Live Hosted HTTPS URL (for Wix #html1 Website address or Tiny Embed Code):
+                            </label>
+                            <input
+                              id="hostedPageUrlInput"
+                              type="url"
+                              value={hostedPageUrl}
+                              onChange={(e) => handleHostedPageUrlChange(e.target.value)}
+                              placeholder="https://your-site.netlify.app"
+                              className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-emerald-400/70 dark:border-emerald-700 bg-white dark:bg-stone-950 text-stone-900 dark:text-stone-100 focus:outline-none focus:border-emerald-600"
+                            />
+                          </div>
+                          <div className="md:col-span-5 flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={handleCopyWixEmbedSnippet}
+                              className="w-full sm:w-auto px-3.5 py-2 text-xs font-semibold rounded-lg bg-[#9A2B1E] hover:bg-[#7D2218] text-white transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                            >
+                              {wixSnippetCopied ? (
+                                <>
+                                  <Check className="w-3.5 h-3.5" />
+                                  <span>Copied Wix Embed Code!</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3.5 h-3.5" />
+                                  <span>3. Copy Tiny Wix Embed Code (~400 B)</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Optional custom-domain direct hosted HTML */}
+                        <div className="pt-2 border-t border-emerald-300/60 dark:border-emerald-800/70 grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
+                          <div className="md:col-span-6 space-y-1">
+                            <label htmlFor="hostedMediaBaseUrlInput" className="block text-[11px] font-medium text-stone-700 dark:text-stone-300">
+                              Optional — Separate Media Folder URL:
+                            </label>
+                            <input
+                              id="hostedMediaBaseUrlInput"
+                              type="url"
+                              value={hostedMediaBaseUrl}
+                              onChange={(e) => handleHostedMediaUrlChange(e.target.value)}
+                              placeholder="https://www.himanthacmm.com/nitya-media"
+                              className="w-full px-3 py-1.5 text-xs font-mono rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 text-stone-900 dark:text-stone-100 focus:outline-none focus:border-emerald-600"
+                            />
+                          </div>
+                          <div className="md:col-span-6 flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={handleCopyHostedHtml}
+                              disabled={isCopyingHosted}
+                              className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-emerald-700/70 bg-white dark:bg-stone-900 text-emerald-900 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                            >
+                              {hostedCopied ? (
+                                <>
+                                  <Check className="w-3.5 h-3.5" />
+                                  <span>Copied Hosted HTML!</span>
+                                </>
+                              ) : isCopyingHosted ? (
+                                <>
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  <span>Preparing...</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3.5 h-3.5" />
+                                  <span>Copy Hosted HTML (~1.3 MB)</span>
+                                </>
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleDownloadHostedHtml}
+                              disabled={isCopyingHosted}
+                              className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-emerald-600/60 text-emerald-900 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              <span>Download .html</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        {hostedFeedback && (
+                          <div className="p-2.5 rounded-lg bg-white/90 dark:bg-stone-900 border border-emerald-400/70 text-[11px] font-medium text-emerald-950 dark:text-emerald-100">
+                            {hostedFeedback}
+                          </div>
+                        )}
+                        </div>
+                      </details>
+                    )}
+
                     {showRawPreview && (
                       <div className="bg-stone-950 text-stone-100 rounded-xl border border-stone-800 p-4 max-h-[45vh] overflow-auto">
                         <pre className="text-xs font-mono leading-relaxed whitespace-pre-wrap break-words">
                           {previewText}
                           {isTruncated
-                            ? `\n\n/* ... Display truncated at ${MAX_PREVIEW_CHARS.toLocaleString()} of ${fullCode.length.toLocaleString()} chars for instant UI speed. Click Copy or Download above for the 100% complete ${fullCode.split("\n").length.toLocaleString()}-line file! ... */`
+                            ? `\n\n/* ... Display truncated at ${MAX_PREVIEW_CHARS.toLocaleString()} of ${fullCode.length.toLocaleString()} chars for instant UI speed. Click Copy or Download above for the 100% complete ${(activeTab === "html" ? standaloneHtmlLineCount : activeTab === "react" ? reactSourceLineCount : jsonExportLineCount).toLocaleString()}-line file! ... */`
                             : ""}
                         </pre>
                       </div>

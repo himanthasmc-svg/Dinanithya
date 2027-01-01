@@ -792,6 +792,265 @@ const YOGINI_64_LIST: YoginiDefinition[] = [
   },
 ];
 
+const YOGINI_64_PHALA: Record<number, { kn: string; en: string }> = {
+  1: {
+    kn: "ಬುದ್ಧಿ ಚಾತುರ್ಯ, ಸೃಜನಶೀಲತೆ, ಹೊಸ ಅವಕಾಶಗಳಿಗೆ ಹೊಂದಿಕೊಳ್ಳುವ ಸಾಮರ್ಥ್ಯ ಮತ್ತು ಸರ್ವಕಾರ್ಯ ಸಿದ್ಧಿ ಲಭಿಸುತ್ತದೆ.",
+    en: "Bestows sharp intellect, creative versatility, graceful adaptability in life's changes, and all-round success.",
+  },
+  2: {
+    kn: "ಗಂಭೀರ ಸಂಕಷ್ಟ, ದುಃಖ, ಭಯ ಮತ್ತು ಗೊಂದಲಗಳಿಂದ ತಕ್ಷಣ ಮುಕ್ತಿ ದೊರೆತು ಸ್ಪಷ್ಟ ಮಾರ್ಗದರ್ಶನ ಹಾಗೂ ವಾಕ್ಶಕ್ತಿ ಲಭಿಸುತ್ತದೆ.",
+    en: "Grants swift deliverance from crises, sorrow, fear, and confusion, awakening clear guidance and eloquence.",
+  },
+  3: {
+    kn: "ಮಾನಸಿಕ ಭಾರ, ದುಃಖ ಮತ್ತು ಪಾಪಭಾವನೆ ತೊಳೆದು ಹೃದಯದಲ್ಲಿ ಶುದ್ಧ ಆನಂದ, ಶಾಂತಿ ಮತ್ತು ಸಂತೃಪ್ತಿ ನೆಲೆಸುತ್ತದೆ.",
+    en: "Washes away emotional heaviness and karmic restlessness, filling the heart with serene joy and contentment.",
+  },
+  4: {
+    kn: "ಅಪಮೃತ್ಯು ಮತ್ತು ಅಕಾಲಿಕ ಭಯ ನಿವಾರಣೆಯಾಗಿ ದೀರ್ಘಾಯುಷ್ಯ, ಪವಿತ್ರ ಭಕ್ತಿ ಮತ್ತು ಕುಟುಂಬದಲ್ಲಿ ಪ್ರೇಮ ವೃದ್ಧಿಯಾಗುತ್ತದೆ.",
+    en: "Dispels fear of untimely harm, conferring longevity, pure heartfelt devotion, and warm family harmony.",
+  },
+  5: {
+    kn: "ಆಧ್ಯಾತ್ಮಿಕ, ಆದಿದೈವಿಕ ಮತ್ತು ಆದಿಭೌತಿಕ ತಾಪತ್ರಯಗಳು ಶಮನವಾಗಿ ಮನಸ್ಸಿನಲ್ಲಿ ಹಾಗೂ ಗೃಹದಲ್ಲಿ ಪರಮ ಶಾಂತಿ ಸ್ಥಾಪಿತವಾಗುತ್ತದೆ.",
+    en: "Pacifies all threefold afflictions of body, mind, and environment, establishing lasting peace at home and within.",
+  },
+  6: {
+    kn: "ಪ್ರಾಣಶಕ್ತಿ, ದೇಹದ ಜಲತತ್ತ್ವದ ಸಮತೋಲನ, ಭಾವನಾತ್ಮಕ ಸ್ಥಿರತೆ ಮತ್ತು ಆಧ್ಯಾತ್ಮಿಕ ಅಮೃತಾನಂದ ಪ್ರಾಪ್ತಿಯಾಗುತ್ತದೆ.",
+    en: "Nourishes vital prana, balances the body's water element and emotions, and awakens spiritual bliss.",
+  },
+  7: {
+    kn: "ಪ್ರಯಾಣ, ಉದ್ಯೋಗ ಮತ್ತು ಕುಟುಂಬ ಜೀವನದಲ್ಲಿ ನಿರಂತರ ಸುರಕ್ಷತೆ, ಕ್ಷೇಮ ಮತ್ತು ಅಪಘಾತಗಳಿಂದ ದೈವಿಕ ರಕ್ಷಣೆ ಲಭಿಸುತ್ತದೆ.",
+    en: "Shields family, travel, and daily endeavors with continuous auspicious safety and protection from mishaps.",
+  },
+  8: {
+    kn: "ನಾಯಕತ್ವ ಗುಣ, ರಾಜಗೌರವ, ಆತ್ಮತೇಜಸ್ಸು, ಉನ್ನತ ಪದವಿ ಮತ್ತು ಧರ್ಮಮಾರ್ಗದಲ್ಲಿ ಶತ್ರುಜಯ ಲಭಿಸುತ್ತದೆ.",
+    en: "Confers leadership, honor, inner radiance, career elevation, and decisive victory over adversaries.",
+  },
+  9: {
+    kn: "ದೃಷ್ಟಿದೋಷ, ಮಾಟ-ಮಂತ್ರ ಭಯ, ಋಣಬಾಧೆ ಮತ್ತು ದುಷ್ಟಶಕ್ತಿಗಳು ನಿವಾರಣೆಯಾಗಿ ಭೂಮಿ, ಗೃಹ ಮತ್ತು ಸಂಪತ್ತು ರಕ್ಷಿಸಲ್ಪಡುತ್ತವೆ.",
+    en: "Wards off evil eye, hidden negativity, and debt burdens while protecting land, home, and material stability.",
+  },
+  10: {
+    kn: "ಜೀವನದ ಕಠಿಣ ಪರೀಕ್ಷೆಗಳು ಮತ್ತು ಸ್ಪರ್ಧೆಗಳಲ್ಲಿ ಅಚಲ ಧೈರ್ಯ, ಆತ್ಮಸ್ಥೈರ್ಯ ಮತ್ತು ನ್ಯಾಯಯುತ ವಿಜಯ ಪ್ರಾಪ್ತಿಯಾಗುತ್ತದೆ.",
+    en: "Infuses unshakable courage, inner resilience, and triumph in difficult tests, competitions, and righteous struggles.",
+  },
+  11: {
+    kn: "ಚಂಚಲ ಮನಸ್ಸು ಏಕಾಗ್ರತೆಗೆ ಬಂದು ಧ್ಯಾನಸಿದ್ಧಿ, ಚುರುಕುತನ, ಶಾರೀರಿಕ ಸ್ಫೂರ್ತಿ ಮತ್ತು ಭಕ್ತಿನಿಷ್ಠೆ ವೃದ್ಧಿಯಾಗುತ್ತದೆ.",
+    en: "Steadies a restless mind into sharp focus, enhancing meditation, mental agility, physical vigor, and devotion.",
+  },
+  12: {
+    kn: "ಕುಟುಂಬ ಪೋಷಣೆ, ಧರ್ಮನಿಷ್ಠೆ, ಸಕಲ ಸಂಪತ್ತು ಮತ್ತು ಭಗವಾನ್ ಮಹಾವಿಷ್ಣುವಿನ ಅನುಗ್ರಹದೊಂದಿಗೆ ಶುಭಸ್ಥಿರತೆ ಲಭಿಸುತ್ತದೆ.",
+    en: "Sustains family wellbeing, ethical stability, prosperity, and the protective preserving grace of Lord Vishnu.",
+  },
+  13: {
+    kn: "ದುಃಸ್ವಪ್ನ, ರಾತ್ರಿಭಯ, ಗ್ರಹಪೀಡೆ ಮತ್ತು ಅಜ್ಞಾನದ ಅಂಧಕಾರ ನಾಶವಾಗಿ ಅಭಯ ಹಾಗೂ ಶುಭಫಲಗಳು ಪ್ರಾಪ್ತಿಯಾಗುತ್ತವೆ.",
+    en: "Destroys nightmares, planetary afflictions, hidden fears, and ignorance, turning adversity into auspiciousness.",
+  },
+  14: {
+    kn: "ದೀರ್ಘಕಾಲದ ದೈಹಿಕ ಹಾಗೂ ಮಾನಸಿಕ ರೋಗಗಳು ಶಮನವಾಗಿ ರೋಗನಿರೋಧಕ ಶಕ್ತಿ, ಚೇತರಿಕೆ ಮತ್ತು ಪೂರ್ಣ ಆರೋಗ್ಯ ಲಭಿಸುತ್ತದೆ.",
+    en: "Promotes healing from chronic physical and mental ailments, strengthening immunity, recovery, and longevity.",
+  },
+  15: {
+    kn: "ಕಪಟ, ಮೋಸ, ಗುಪ್ತ ಶತ್ರುತ್ವ ಮತ್ತು ದುಷ್ಟಸಂಕಲ್ಪಗಳಿಂದ ಜಾಗೃತ ರಕ್ಷಣೆ ದೊರೆತು ಸತ್ಯಕ್ಕೆ ಜಯ ಲಭಿಸುತ್ತದೆ.",
+    en: "Protects sincerely devoted seekers from deceit, betrayal, and hidden hostility, ensuring truth prevails.",
+  },
+  16: {
+    kn: "ಭೂತ-ಪ್ರೇತ ಭಯ, ನಕಾರಾತ್ಮಕ ವಾತಾವರಣ ಮತ್ತು ಅಶುಭ ತರಂಗಗಳು ದೂರವಾಗಿ ದೃಢ ರಕ್ಷಾಕವಚ ಲಭಿಸುತ್ತದೆ.",
+    en: "Banishes subtle fears, nocturnal disturbances, and negative energies, forming an impenetrable protective shield.",
+  },
+  17: {
+    kn: "ಅಹಂಕಾರ, ಮೋಹ ಮತ್ತು ಮಾನಸಿಕ ಬಂಧನಗಳು ಕಡಿದು ಸುಷುಮ್ನಾ ಪ್ರಾಣಜಾಗೃತಿ ಹಾಗೂ ನಿರ್ಭಯ ಆತ್ಮಜ್ಞಾನ ಲಭಿಸುತ್ತದೆ.",
+    en: "Cuts through ego, attachment, and limiting habits, awakening central pranic energy and fearless spiritual clarity.",
+  },
+  18: {
+    kn: "ಧರ್ಮನಿಷ್ಠೆ, ಜೀವನದಲ್ಲಿ ದೃಢ ಸ್ಥಿರತೆ, ಸದ್ಗುಣ ವೃದ್ಧಿ ಮತ್ತು ಪರಮಶಿವನ ಪರಮ ಅನುಗ್ರಹ ಪ್ರಾಪ್ತಿಯಾಗುತ್ತದೆ.",
+    en: "Establishes steadfastness in Dharma, inner steadiness, righteous conduct, and the grace of Lord Shiva.",
+  },
+  19: {
+    kn: "ಪಾಪ-ದೋಷಗಳು ಭಸ್ಮವಾಗಿ ದಿವ್ಯ ತೇಜಸ್ಸು, ವಾಕ್ಸಿದ್ಧಿ, ಆತ್ಮವಿಶ್ವಾಸ ಮತ್ತು ಆಧ್ಯಾತ್ಮಿಕ ಪ್ರಕಾಶ ಲಭಿಸುತ್ತದೆ.",
+    en: "Burns away karmic impurities, kindling personal radiance, potent truthful speech, and spiritual brilliance.",
+  },
+  20: {
+    kn: "ಗೃಹದಲ್ಲಿ ಅನ್ನ-ಧಾನ್ಯ, ಧನ-ಸಮೃದ್ಧಿ ಮತ್ತು ಶುಭಕಾರ್ಯಗಳ ಪೂರ್ಣತೆ ನಿರಂತರವಾಗಿ ನೆಲೆಸುತ್ತದೆ.",
+    en: "Blesses the household with overflowing abundance, nourishment, auspicious beginnings, and completeness.",
+  },
+  21: {
+    kn: "ಅನ್ಯಾಯ, ಶೋಷಣೆ ಮತ್ತು ದುಷ್ಟಬಾಧೆಗಳಿಂದ ರಕ್ಷಣೆ ದೊರೆತು ಭಕ್ತರಿಗೆ ಅಚಲ ಅಭಯ ಮತ್ತು ಮನೋಬಲ ಲಭಿಸುತ್ತದೆ.",
+    en: "Shields devotees from injustice and oppressive forces while granting fierce protection and emotional fortitude.",
+  },
+  22: {
+    kn: "ವಿದ್ಯಾಭ್ಯಾಸದಲ್ಲಿ ಉನ್ನತಿ, ಸ್ಮರಣಶಕ್ತಿ, ಸಂಗೀತ-ಕಲೆಗಳಲ್ಲಿ ಪರಿಣತಿ, ವಾಕ್ಚಾತುರ್ಯ ಮತ್ತು ಪರಮ ವಿವೇಕ ಲಭಿಸುತ್ತದೆ.",
+    en: "Illuminates academic excellence, sharp memory, mastery of arts and music, eloquence, and clear discernment.",
+  },
+  23: {
+    kn: "ಮಾಯೆ ಮತ್ತು ಬಾಹ್ಯ ಭ್ರಮೆಗಳು ದೂರವಾಗಿ ಸತ್ಯದ ಅಂತರ್ದೃಷ್ಟಿ ತೆರೆದು ಈರ್ಷ್ಯೆ ಹಾಗೂ ದೃಷ್ಟಿದೋಷ ನಿವಾರಣೆಯಾಗುತ್ತದೆ.",
+    en: "Dissolves superficial illusions, awakens intuitive spiritual insight, and neutralizes envy and the evil eye.",
+  },
+  24: {
+    kn: "ನ್ಯಾಯಯುತ ಧನಾಗಮನ, ವ್ಯಾಪಾರ-ವ್ಯವಹಾರ ವೃದ್ಧಿ, ಉಳಿತಾಯದ ಸ್ಥಿರತೆ ಮತ್ತು ನವನಿಧಿ ಸಮೃದ್ಧಿ ಲಭಿಸುತ್ತದೆ.",
+    en: "Attracts ethical income, business growth, sound financial stability, and enduring material prosperity.",
+  },
+  25: {
+    kn: "ಶಾರೀರಿಕ ದೃಢತೆ, ಸಹಿಷ್ಣುತೆ, ಪ್ರಕೃತಿ-ಭಯ ಮುಕ್ತಿ ಮತ್ತು ಪ್ರೀತಿಪಾತ್ರರಿಗೆ ಸುರಕ್ಷಿತ ರಕ್ಷಣೆ ಪ್ರಾಪ್ತಿಯಾಗುತ್ತದೆ.",
+    en: "Confers physical strength, endurance, freedom from fear in unfamiliar surroundings, and fierce family protection.",
+  },
+  26: {
+    kn: "ತೀವ್ರ ಸಂಕಷ್ಟ, ಋಣಬಾಧೆ, ನ್ಯಾಯಾಲಯ-ವಿವಾದ ಮತ್ತು ಭಯಗಳಿಂದ ತಕ್ಷಣ ರಕ್ಷಣೆ ದೊರೆತು ನಿರ್ಭಯ ವಿಜಯ ಲಭಿಸುತ್ತದೆ.",
+    en: "Delivers swift rescue from acute distress, debt, disputes, and fear, blessing the chanter with royal confidence.",
+  },
+  27: {
+    kn: "ಮನಸ್ಸಿನ ರಜೋ-ತಮೋ ದೋಷಗಳು ತೊಳೆದು ಸತ್ತ್ವಗುಣ ಶುದ್ಧಿ, ಪಿತೃಕೃಪೆ ಮತ್ತು ಆಧ್ಯಾತ್ಮಿಕ ಉನ್ನತಿ ಲಭಿಸುತ್ತದೆ.",
+    en: "Cleanses mental agitation and inertia, cultivating sattvic purity, ancestral blessings, and spiritual elevation.",
+  },
+  28: {
+    kn: "ದೀರ್ಘಕಾಲದಿಂದ ನಿಂತುಹೋದ ಕಠಿಣ ಅಡ್ಡಿ-ಆತಂಕಗಳು ಕ್ಷಣಾರ್ಧದಲ್ಲಿ ಕರಗಿ ಜೀವನದ ಹಾದಿ ಸುಗಮವಾಗುತ್ತದೆ.",
+    en: "Breaks through stubborn, long-standing roadblocks and clears the path for swift forward progress.",
+  },
+  29: {
+    kn: "ಅಷ್ಟಲಕ್ಷ್ಮೀ ಕೃಪೆಯಿಂದ ಧನ, ಧಾನ್ಯ, ಸಂತಾನ, ಸೌಭಾಗ್ಯ, ಶಾಂತಿ ಮತ್ತು ನಿರಂತರ ಐಶ್ವರ್ಯ ಪ್ರಾಪ್ತಿಯಾಗುತ್ತದೆ.",
+    en: "Invokes eightfold prosperity—wealth, nourishment, family blessings, auspicious fortune, and lasting grace.",
+  },
+  30: {
+    kn: "ಯೌವನದ ಉತ್ಸಾಹ, ರೋಗನಿವಾರಣೆ, ಏಕಾಗ್ರತೆ, ಕ್ರೀಡೆ-ಸ್ಪರ್ಧೆಗಳಲ್ಲಿ ಯಶಸ್ಸು ಮತ್ತು ದೈವಿಕ ಶಕ್ತಿ ಲಭಿಸುತ್ತದೆ.",
+    en: "Restores youthful enthusiasm, vitality, sharp focus, and triumph in competitive and demanding pursuits.",
+  },
+  31: {
+    kn: "ಭ್ರಮೆ, ಮೋಹ ಮತ್ತು ಮಾನಸಿಕ ಗೊಂದಲಗಳು ಕರಗಿ ಸತ್ಯದ ಅರಿವು, ವೈರಾಗ್ಯ ಮತ್ತು ಮೋಕ್ಷಮಾರ್ಗ ಪ್ರಕಾಶಿಸುತ್ತದೆ.",
+    en: "Lifts the veil of delusion and emotional attachment, revealing higher truth and the pathway to liberation.",
+  },
+  32: {
+    kn: "ದಾಂಪತ್ಯ ಜೀವನದಲ್ಲಿ ಪ್ರೇಮ-ಸೌಹಾರ್ದ, ವಿವಾಹ ಯೋಗ, ಸೌಂದರ್ಯ ಮತ್ತು ಕಲಾತ್ಮಕ ಆನಂದ ವೃದ್ಧಿಯಾಗುತ್ತದೆ.",
+    en: "Deepens marital harmony, mutual affection, auspicious marriage prospects, inner grace, and artistic joy.",
+  },
+  33: {
+    kn: "ವಜ್ರದಂತೆ ದೃಢ ಸಂಕಲ್ಪಶಕ್ತಿ ಲಭಿಸಿ ಸಾಧನೆ ಮತ್ತು ಉದ್ಯೋಗದ ಕಠಿಣ ಅಡೆತಡೆಗಳನ್ನು ಜಯಿಸುವ ಬಲ ದೊರೆಯುತ್ತದೆ.",
+    en: "Forges diamond-like willpower and perseverance to break through the toughest spiritual and worldly obstacles.",
+  },
+  34: {
+    kn: "ಸರ್ಪದೋಷ, ಕಾಲಸರ್ಪ ಮತ್ತು ರಾಹು-ಕೇತು ಗ್ರಹಪೀಡೆಗಳು ಶಮನವಾಗಿ ಕುಂಡಲಿನೀ ಪ್ರಾಣಶಕ್ತಿ ಸುಗಮವಾಗಿ ಜಾಗೃತವಾಗುತ್ತದೆ.",
+    en: "Pacifies Naga, Kalasarpa, and Rahu-Ketu afflictions while gently harmonizing subtle nadis and Kundalini energy.",
+  },
+  35: {
+    kn: "ಸಮಯಕ್ಕೆ ಸರಿಯಾಗಿ ಆರ್ಥಿಕ ಸಹಾಯ, ಕೃಷಿ-ಭೂಮಿ ಫಲ, ಪ್ರಕೃತಿ ಸಮೃದ್ಧಿ ಮತ್ತು ಶುಭ ಅಭಿವೃದ್ಧಿ ಲಭಿಸುತ್ತದೆ.",
+    en: "Brings timely resources, earthly fertility, prosperity from land and enterprise, and steady growth.",
+  },
+  36: {
+    kn: "ಯಾವುದೇ ಹೊಸ ಶುಭಕಾರ್ಯದ ಆರಂಭದ ವಿಘ್ನಗಳು ನಿವಾರಣೆಯಾಗಿ ಜ್ಞಾನ, ಸದ್ಬುದ್ಧಿ ಮತ್ತು ನಿಶ್ಚಿತ ಸಿದ್ಧಿ ಲಭಿಸುತ್ತದೆ.",
+    en: "Removes obstacles at the start of every new venture, crowning efforts with wisdom, clarity, and success.",
+  },
+  37: {
+    kn: "ಸಂಕಷ್ಟದ ಕ್ಷಣಗಳಲ್ಲಿ ತಕ್ಷಣ ಅಭಯ ದೊರೆತು ಶತ್ರುಭಯ, ದುಃಖ ಮತ್ತು ದುಷ್ಟಶಕ್ತಿಗಳಿಂದ ಪೂರ್ಣ ರಕ್ಷಣೆ ಲಭಿಸುತ್ತದೆ.",
+    en: "Offers immediate refuge during urgent difficulties and shields devotees from hostility and distress.",
+  },
+  38: {
+    kn: "ವಿದ್ಯಾಭ್ಯಾಸ, ಸ್ಪರ್ಧಾತ್ಮಕ ಪರೀಕ್ಷೆ, ಶಿಸ್ತು ಮತ್ತು ಸಾಹಸ ಕಾರ್ಯಗಳಲ್ಲಿ ನಿರ್ಭಯ ಆತ್ಮವಿಶ್ವಾಸ ಹಾಗೂ ವಿಜಯ ಲಭಿಸುತ್ತದೆ.",
+    en: "Inspires fearless confidence, self-discipline, and victory in examinations, careers, and brave undertakings.",
+  },
+  39: {
+    kn: "ಕ್ರೋಧ, ಅಸೂಯೆ ಮತ್ತು ಮೋಹಗಳು ಶಮನವಾಗಿ ಮನಃಶಾಂತಿ, ಆತ್ಮಜ್ಞಾನ ಮತ್ತು ಶಿವ-ಶಕ್ತಿ ಅನುಗ್ರಹ ಲಭಿಸುತ್ತದೆ.",
+    en: "Calms anger and restlessness, awakening serene self-knowledge and the transformative grace of Shiva-Shakti.",
+  },
+  40: {
+    kn: "ಜಗನ್ಮಾತೆಯ ಮಾತೃವಾತ್ಸಲ್ಯದಿಂದ ಕುಟುಂಬ ರಕ್ಷಣೆ, ಆರೋಗ್ಯ, ಸೌಭಾಗ್ಯ ಮತ್ತು ಹೃದಯದ ಸಕಲ ಪ್ರಾರ್ಥನೆಗಳ ಪೂರ್ಣತೆ ಲಭಿಸುತ್ತದೆ.",
+    en: "Enfolds devotees in boundless maternal grace, blessing home, health, fortune, and sincere prayers.",
+  },
+  41: {
+    kn: "ಧರ್ಮಬದ್ಧವಾದ ಸತ್ಸಂಕಲ್ಪಗಳು, ಮನೋರಥಗಳು ಮತ್ತು ಒಳ್ಳೆಯ ಗುರಿಗಳು ಶೀಘ್ರವಾಗಿ ಫಲಪ್ರದವಾಗುತ್ತವೆ.",
+    en: "Energizes righteous intentions (Iccha Shakti), bringing noble goals and heartfelt prayers to fruition.",
+  },
+  42: {
+    kn: "ದೇಹದ ಪ್ರಾಣಶಕ್ತಿ, ರೋಗನಿರೋಧಕ ಸಾಮರ್ಥ್ಯ, ದೀರ್ಘಾಯುಷ್ಯ ಮತ್ತು ಅಂತರಂಗದ ಶುದ್ಧ ಚೈತನ್ಯ ಕಾಪಾಡಲ್ಪಡುತ್ತದೆ.",
+    en: "Protects physical vitality, boosts immunity, sustains longevity, and keeps inner energy balanced and pure.",
+  },
+  43: {
+    kn: "ಮಂತ್ರ-ಸ್ತೋತ್ರ ಪಠಣಕ್ಕೆ ಶೀಘ್ರ ಫಲಸಿದ್ಧಿ ಲಭಿಸಿ ವಾಣಿಯಲ್ಲಿ ದಿವ್ಯ ಮಧುರತೆ ಮತ್ತು ಪ್ರಭಾವಶಕ್ತಿ ವೃದ್ಧಿಯಾಗುತ್ತದೆ.",
+    en: "Enhances the potency of all mantra chanting (Mantra-Siddhi) and blesses speech with sweetness and impact.",
+  },
+  44: {
+    kn: "ದೀರ್ಘಕಾಲದ ಕರ್ಮಬಂಧನ, ಕಾಲಭಯ ಮತ್ತು ದುಃಖಗಳು ಕಡಿದು ಪರಮ ಆಧ್ಯಾತ್ಮಿಕ ಸ್ವಾತಂತ್ರ್ಯ ಹಾಗೂ ರಕ್ಷಣೆ ಲಭಿಸುತ್ತದೆ.",
+    en: "Severs deep karmic entanglements, dissolves fear of time and loss, and grants supreme inner freedom.",
+  },
+  45: {
+    kn: "ತಪೋಬಲ, ಕುಟುಂಬದಲ್ಲಿ ಶ್ರೇಯಸ್ಸು, ದಾಂಪತ್ಯ ಅನುರಾಗ ಮತ್ತು ಉನ್ನತ ಬ್ರಹ್ಮವಿದ್ಯಾ ಜ್ಞಾನ ಪ್ರಾಪ್ತಿಯಾಗುತ್ತದೆ.",
+    en: "Nurtures spiritual austerity, household auspiciousness, harmonious relationships, and supreme wisdom (Brahmavidya).",
+  },
+  46: {
+    kn: "ಶರಣಾಗತ ಭಕ್ತರ ಸಕಲ ಸಂಕಟಗಳು ಪರಿಹಾರವಾಗಿ ಸರ್ವಮಂಗಳ, ರಕ್ಷಣೆ ಮತ್ತು ಧರ್ಮ-ಅರ್ಥ-ಕಾಮ-ಮೋಕ್ಷ ಫಲ ಲಭಿಸುತ್ತದೆ.",
+    en: "Protects those who take refuge, resolves every hardship, and fulfills all four dharmic aims of life.",
+  },
+  47: {
+    kn: "ಸಾಗರದಂತೆ ಗಂಭೀರ ಸಹನೆ, ಭಾವನಾತ್ಮಕ ಸ್ಥೈರ್ಯ ಮತ್ತು ಜೀವನದಲ್ಲಿ ಅಪಾರ ಆಂತರಿಕ ಹಾಗೂ ಬಾಹ್ಯ ಸಂಪತ್ತು ಲಭಿಸುತ್ತದೆ.",
+    en: "Cultivates ocean-like patience, emotional composure, resilience, and abundant inner and outer richness.",
+  },
+  48: {
+    kn: "ವೇದಜ್ಞಾನ, ಬುದ್ಧಿಪ್ರಕಾಶ, ಸೃಜನಾತ್ಮಕ ಸಾಮರ್ಥ್ಯ ಮತ್ತು ಧರ್ಮಬದ್ಧ ನಿರ್ಧಾರ ತೆಗೆದುಕೊಳ್ಳುವ ವಿವೇಕ ಲಭಿಸುತ್ತದೆ.",
+    en: "Awakens scriptural insight, creative intellect, clear judgment, and sound discernment in vital decisions.",
+  },
+  49: {
+    kn: "ಆರೋಗ್ಯಕರ ಜಠರಾಗ್ನಿ, ದೈಹಿಕ ಉತ್ಸಾಹ, ಯಜ್ಞ-ಸಾಧನೆಯ ತೇಜಸ್ಸು ಮತ್ತು ಆಂತರಿಕ ದೋಷಗಳ ಶುದ್ಧೀಕರಣ ಲಭಿಸುತ್ತದೆ.",
+    en: "Kindles healthy digestive fire, vibrant energy, spiritual zeal, and thorough inner purification.",
+  },
+  50: {
+    kn: "ಸಂತಾನ ರಕ್ಷಣೆ, ಕುಟುಂಬ ವಂಶಾಭಿವೃದ್ಧಿ, ಹೃದಯದ ವಿಶಾಲತೆ ಮತ್ತು ಅಸೀಮ ಅಭಯ ಅನುಗ್ರಹವಾಗುತ್ತದೆ.",
+    en: "Blesses children and family lineage with safety, flourishing growth, generosity of spirit, and boundless security.",
+  },
+  51: {
+    kn: "ಮನಸ್ಸಿನ ಒತ್ತಡ, ಆತಂಕ ಮತ್ತು ನಿದ್ರಾಹೀನತೆ ಶಮನವಾಗಿ ತಂಪಾದ ಪ್ರಸನ್ನತೆ, ಸುಖನಿದ್ರೆ ಮತ್ತು ಚಂದ್ರಬಲ ಲಭಿಸುತ್ತದೆ.",
+    en: "Soothes stress, anxiety, and sleeplessness, restoring cool mental clarity, restful sleep, and lunar grace.",
+  },
+  52: {
+    kn: "ಪಂಚಪ್ರಾಣಗಳ ಸಮತೋಲನವಾಗಿ ವಿಳಂಬವಾಗುತ್ತಿರುವ ಶುಭಕಾರ್ಯಗಳು, ಕೆಲಸಗಳು ಮತ್ತು ಪ್ರಯತ್ನಗಳು ವೇಗವಾಗಿ ಪೂರ್ಣಗೊಳ್ಳುತ್ತವೆ.",
+    en: "Balances vital prana-vayu and removes stagnation, accelerating delayed auspicious tasks and career progress.",
+  },
+  53: {
+    kn: "ತೀವ್ರ ಶತ್ರುಬಾಧೆ, ದುರಿತ ಮತ್ತು ಭಯಗಳು ಸಂಪೂರ್ಣವಾಗಿ ನಾಶವಾಗಿ ನಿರ್ಭಯ ವಿಜಯ ಹಾಗೂ ದೈವಿಕ ಕವಚ ಲಭಿಸುತ್ತದೆ.",
+    en: "Annihilates severe hostility, negativity, and fear, granting invincible divine protection and triumphant grace.",
+  },
+  54: {
+    kn: "ಧ್ಯಾನದಲ್ಲಿ ಮನಸ್ಸು ಸ್ಥಿರವಾಗಿ ನಿಂತು ಇಷ್ಟದೇವತೆಯ ದಿವ್ಯ ಅನುಭೂತಿ ಮತ್ತು ಆಧ್ಯಾತ್ಮಿಕ ಸಾಕ್ಷಾತ್ಕಾರ ಲಭಿಸುತ್ತದೆ.",
+    en: "Stabilizes deep meditation, revealing a vivid sense of divine presence and steady contemplative absorption.",
+  },
+  55: {
+    kn: "ಅನೇಕ ಜನ್ಮಗಳ ಪಾಪ-ದೋಷಗಳು ತೊಳೆದು ಅಂತರಂಗ ಶುದ್ಧಿ, ಪಿತೃಸಂತೃಪ್ತಿ ಮತ್ತು ಮೋಕ್ಷಾನುಗ್ರಹ ಲಭಿಸುತ್ತದೆ.",
+    en: "Purifies accumulated karmic stains, brings peace to ancestors, and opens the sacred stream toward liberation.",
+  },
+  56: {
+    kn: "ದಾರಿದ್ರ್ಯ, ಗೃಹಕಲಹ, ಶೋಕ ಮತ್ತು ವ್ಯಾಧಿಗಳು ದೂರವಾಗಿ ಪ್ರಬುದ್ಧ ವೈರಾಗ್ಯ, ಸಹನೆ ಮತ್ತು ರಕ್ಷಣೆ ಲಭಿಸುತ್ತದೆ.",
+    en: "Absorbs poverty, domestic strife, grief, and affliction, bestowing mature detachment and quiet protective wisdom.",
+  },
+  57: {
+    kn: "ದೃಷ್ಟಿಶುದ್ಧಿ, ಇಂದ್ರಿಯ ಸಂಯಮ, ಸಂಗೀತ-ನಾದ ಅನುಭೂತಿ ಮತ್ತು ಸೌಮ್ಯ ತಪೋಬಲ ವೃದ್ಧಿಯಾಗುತ್ತದೆ.",
+    en: "Refines clarity of perception, sensory self-mastery, musical sensitivity, and poised inner grace.",
+  },
+  58: {
+    kn: "ವಿವಾಹ, ಸಂತಾನ, ಗೃಹಪ್ರವೇಶ, ಉದ್ಯೋಗ ಸೇರಿದಂತೆ ಜೀವನದ ಪ್ರತಿಯೊಂದು ಹಂತದಲ್ಲೂ ಶುಭ ಮತ್ತು ಕಲ್ಯಾಣ ಲಭಿಸುತ್ತದೆ.",
+    en: "Crowns marriage, family milestones, career, and spiritual life with all-encompassing auspicious blessings.",
+  },
+  59: {
+    kn: "ನ್ಯಾಯಯುತ ಹೋರಾಟ, ಪರೀಕ್ಷೆ ಮತ್ತು ವೃತ್ತಿಜೀವನದಲ್ಲಿ ಅಪರಾಜಿತ ಮನೋಬಲ ಹಾಗೂ ನಿಶ್ಚಿತ ವಿಜಯ ಲಭಿಸುತ್ತದೆ.",
+    en: "Bestows unconquerable moral strength and assured success in righteous challenges, exams, and endeavors.",
+  },
+  60: {
+    kn: "ನೇತ್ರ ಮತ್ತು ಹೃದಯ ಆರೋಗ್ಯ, ಮುಖಕಾಂತಿ, ಸಮಾಜದಲ್ಲಿ ಕೀರ್ತಿ ಮತ್ತು ಸೂರ್ಯಸಮಾನ ಉತ್ಸಾಹ ಪ್ರಾಪ್ತಿಯಾಗುತ್ತದೆ.",
+    en: "Strengthens eye and heart vitality, personal radiance, public respect, and golden solar confidence.",
+  },
+  61: {
+    kn: "ಹೃದಯದ ಅನಾಹತ ಚಕ್ರ ಜಾಗೃತವಾಗಿ ಸಂಗೀತ-ನಾದ ಸಿದ್ಧಿ, ಆಂತರಿಕ ಸಾಮರಸ್ಯ ಮತ್ತು ಧ್ಯಾನಾನಂದ ಲಭಿಸುತ್ತದೆ.",
+    en: "Awakens the Anahata heart chakra with sacred sound resonance, musical grace, and contemplative harmony.",
+  },
+  62: {
+    kn: "ಘೋರ ಭಯ, ಪಾಪಭೀತಿ ಮತ್ತು ಮಾನಸಿಕ ಆಘಾತಗಳು ಕರಗಿ ಪರಮ ಶಾಂತ, ಸಮಚಿತ್ತದ ಶಿವಾನುಭೂತಿ ಲಭಿಸುತ್ತದೆ.",
+    en: "Dissolves deep dread, guilt, and inner turbulence into tranquil equanimity and fearless Shiva-awareness.",
+  },
+  63: {
+    kn: "ಕುಟುಂಬ, ಧರ್ಮ ಮತ್ತು ಸಜ್ಜನರಿಗೆ ನಿರಂತರ ರಕ್ಷಣೆ ದೊರೆತು ಅಶುಭಗಳು ದೂರವಾಗಿ ಪರಮ ಮಂಗಳ ಪ್ರಾಪ್ತಿಯಾಗುತ್ತದೆ.",
+    en: "Vigilantly guards home, virtue, and loved ones, transforming misfortune into auspicious protection.",
+  },
+  64: {
+    kn: "ಸಮಸ್ತ ೬೪ ಯೋಗಿನೀ ಮಂಡಲದ ಸಂಯುಕ್ತ ಕೃಪೆ ಲಭಿಸಿ ಸಕಲ ಭಯ, ದೋಷ ಮತ್ತು ಅಜ್ಞಾನ ನಿವಾರಣೆಯಾಗಿ ಮೋಕ್ಷಸಿದ್ಧಿ ಲಭಿಸುತ್ತದೆ.",
+    en: "Bestows the unified grace of the entire 64 Yogini Mandala, dispelling all darkness and leading to supreme liberation.",
+  },
+};
+
 export const YOGINI_64_STANZAS: MantraStanza[] = [
   {
     headingKn: "ಚೌಸಠ್ ಯೋಗಿನೀ ಮೂಲ ಮಂತ್ರ ಮತ್ತು ಧ್ಯಾನ · Moola Mantra & Dhyana",
@@ -799,24 +1058,39 @@ export const YOGINI_64_STANZAS: MantraStanza[] = [
 ಅಷ್ಟಮಾತೃ ಸಮುದ್ಭೂತಾಃ ಅಷ್ಟಾಷ್ಟ ಶಕ್ತಿರೂಪಿಣೀಃ |
 ಭೈರವೇಶ್ವರ ಸಂಯುಕ್ತಾಃ ಯೋಗಿನೀಃ ಪ್ರಣಮಾಮ್ಯಹಮ್ || ಧ್ಯಾನಮ್ ||`,
     meaningKn: `ಮೂಲ ಮಂತ್ರ: "ಓಂ ಐಂ ಹ್ರೀಂ ಶ್ರೀಂ ಚತುಃಷಷ್ಟಿ ಯೋಗಿನೀಭ್ಯೋ ನಮಃ".
-ಅಷ್ಟಮಾತೃಕೆಯರಿಂದ (ಬ್ರಾಹ್ಮೀ, ಮಾಹೇಶ್ವರೀ, ಕೌಮಾರೀ, ವೈಷ್ಣವೀ, ವಾರಾಹೀ, ಇಂದ್ರಾಣೀ, ಚಾಮುಂಡಾ, ಮಹಾಲಕ್ಷ್ಮೀ) ಪ್ರತಿಯೊಬ್ಬರಿಂದ ೮ ಶಕ್ತಿಗಳಂತೆ ಉದ್ಭವಿಸಿದ ೬೪ ಮಹಾಯೋಗಿನಿಯರಿಗೆ (೮ × ೮ = ೬೪) ಹಾಗೂ ಮಧ್ಯದಲ್ಲಿ ನೆಲೆಸಿರುವ ಶಿವ-ಭೈರವರಿಗೆ ಭಕ್ತಿಪೂರ್ವಕ ನಮಸ್ಕಾರ.`,
-    meaningEn: `Moola Mantra: "Om Aim Hreem Shreem Chatuhshashti Yoginibhyo Namah." I bow to the 64 Sacred Yoginis—eightfold emanations of each of the Eight Matrikas (8 × 8 = 64)—encircling Lord Shiva-Bhairava in the cosmic mandala.`,
+ಅಷ್ಟಮಾತೃಕೆಯರಿಂದ (ಬ್ರಾಹ್ಮೀ, ಮಾಹೇಶ್ವರೀ, ಕೌಮಾರೀ, ವೈಷ್ಣವೀ, ವಾರಾಹೀ, ಇಂದ್ರಾಣೀ, ಚಾಮುಂಡಾ, ಮಹಾಲಕ್ಷ್ಮೀ) ಪ್ರತಿಯೊಬ್ಬರಿಂದ ೮ ಶಕ್ತಿಗಳಂತೆ ಉದ್ಭವಿಸಿದ ೬೪ ಮಹಾಯೋಗಿನಿಯರಿಗೆ (೮ × ೮ = ೬೪) ಹಾಗೂ ಮಧ್ಯದಲ್ಲಿ ನೆಲೆಸಿರುವ ಶಿವ-ಭೈರವರಿಗೆ ಭಕ್ತಿಪೂರ್ವಕ ನಮಸ್ಕಾರ.
+
+✦ ಫಲಶ್ರುತಿ (ಮಂತ್ರ ಜಪ ಫಲ): ಈ ಮೂಲ ಮಂತ್ರವನ್ನು ನಿತ್ಯ ೧೧ ಅಥವಾ ೧೦೮ ಬಾರಿ ಜಪಿಸುವುದರಿಂದ ೬೪ ಯೋಗಿನಿಯರ ಸಂಯುಕ್ತ ರಕ್ಷಾಕವಚ, ಅಷ್ಟೈಶ್ವರ್ಯ, ಗ್ರಹಶಾಂತಿ ಮತ್ತು ಸಾಧನಾ ಸಿದ್ಧಿ ಲಭಿಸುತ್ತದೆ.`,
+    meaningEn: `Moola Mantra: "Om Aim Hreem Shreem Chatuhshashti Yoginibhyo Namah." I bow to the 64 Sacred Yoginis—eightfold emanations of each of the Eight Matrikas (8 × 8 = 64)—encircling Lord Shiva-Bhairava in the cosmic mandala.
+
+✦ Phala (Chanting Benefit): Chanting this Moola Mantra 11 or 108 times daily invokes the unified protective shield of all 64 Yoginis, planetary harmony, prosperity, and spiritual attainment.`,
   },
   {
     headingKn: "ಶ್ರೀ ಯೋಗಿನೀ ಗಾಯತ್ರೀ ಮಂತ್ರ · Sacred Yogini Gayatri Mantra",
     verseKn: `ಓಂ ಯೋಗಿನೀಭ್ಯೋ ವಿದ್ಮಹೇ |
 ಮಹಾಶಕ್ತಿಭ್ಯೋ ಧೀಮಹಿ |
 ತನ್ನೋ ಚತುಃಷಷ್ಟಿ ಯೋಗಿನ್ಯಃ ಪ್ರಚೋದಯಾತ್ || ಗಾಯತ್ರೀ ||`,
-    meaningKn: `ಪರಮ ಜ್ಞಾನ ಮತ್ತು ಯೋಗಶಕ್ತಿಯ ಸ್ವರೂಪಿಣಿಯರಾದ ೬೪ ಯೋಗಿನಿಯರನ್ನು ನಾವು ಅರಿಯುತ್ತೇವೆ; ಆ ಮಹಾಶಕ್ತಿಗಳನ್ನು ಧ್ಯಾನಿಸುತ್ತೇವೆ. ಆ ಚತುಃಷಷ್ಟಿ ಯೋಗಿನಿಯರು ನಮ್ಮ ಬುದ್ಧಿ, ಸಾಧನೆ ಮತ್ತು ಧರ್ಮಮಾರ್ಗವನ್ನು ಪ್ರೇರೇಪಿಸಲಿ.`,
-    meaningEn: `We seek to know the Sacred Yoginis; we meditate upon those Supreme Powers. May the Sixty-Four Yoginis awaken our inner wisdom, vitality, and spiritual discernment.`,
+    meaningKn: `ಪರಮ ಜ್ಞಾನ ಮತ್ತು ಯೋಗಶಕ್ತಿಯ ಸ್ವರೂಪಿಣಿಯರಾದ ೬೪ ಯೋಗಿನಿಯರನ್ನು ನಾವು ಅರಿಯುತ್ತೇವೆ; ಆ ಮಹಾಶಕ್ತಿಗಳನ್ನು ಧ್ಯಾನಿಸುತ್ತೇವೆ. ಆ ಚತುಃಷಷ್ಟಿ ಯೋಗಿನಿಯರು ನಮ್ಮ ಬುದ್ಧಿ, ಸಾಧನೆ ಮತ್ತು ಧರ್ಮಮಾರ್ಗವನ್ನು ಪ್ರೇರೇಪಿಸಲಿ.
+
+✦ ಫಲಶ್ರುತಿ (ಮಂತ್ರ ಜಪ ಫಲ): ಯೋಗಿನೀ ಗಾಯತ್ರೀ ಜಪದಿಂದ ಬುದ್ಧಿ ತೀಕ್ಷ್ಣತೆ, ಅಂತಃಪ್ರೇರಣೆ, ಚಕ್ರಶುದ್ಧಿ ಮತ್ತು ಧರ್ಮಮಾರ್ಗದಲ್ಲಿ ನಿರಂತರ ದೈವಿಕ ಮಾರ್ಗದರ್ಶನ ಲಭಿಸುತ್ತದೆ.`,
+    meaningEn: `We seek to know the Sacred Yoginis; we meditate upon those Supreme Powers. May the Sixty-Four Yoginis awaken our inner wisdom, vitality, and spiritual discernment.
+
+✦ Phala (Chanting Benefit): Chanting the Yogini Gayatri sharpens intellect, awakens intuition, purifies the inner chakras, and guides the seeker along the dharmic path.`,
   },
-  ...YOGINI_64_LIST.map((y) => ({
-    headingKn: `ಯೋಗಿನೀ ${y.knNum} · ${y.nameKn} (${y.nameEn})`,
-    verseKn: `${y.line1Kn}
+  ...YOGINI_64_LIST.map((y) => {
+    const phala = YOGINI_64_PHALA[y.num];
+    return {
+      headingKn: `ಯೋಗಿನೀ ${y.knNum} · ${y.nameKn} (${y.nameEn})`,
+      verseKn: `${y.line1Kn}
 ಓಂ ಐಂ ಹ್ರೀಂ ಶ್ರೀಂ ${y.dativeKn} ಯೋಗಿನ್ಯೈ ನಮಃ || ${y.knNum} ||`,
-    meaningKn: y.meaningKn,
-    meaningEn: y.meaningEn,
-  })),
+      meaningKn: phala
+        ? `${y.meaningKn}\n\n✦ ಫಲಶ್ರುತಿ (ಮಂತ್ರ ಜಪ ಫಲ): ${phala.kn}`
+        : y.meaningKn,
+      meaningEn: phala
+        ? `${y.meaningEn}\n\n✦ Phala (Chanting Benefit): ${phala.en}`
+        : y.meaningEn,
+    };
+  }),
   {
     headingKn: "೬೪ ಯೋಗಿನೀ ದೇವಾಲಯಗಳ ವಿಶಿಷ್ಟ ವಾಸ್ತುಶಿಲ್ಪ ಮತ್ತು ಮಹತ್ವ · Temple Architecture & Heritage",
     verseKn: `ವೃತ್ತಾಕಾರಂ ನಿರಾಚ್ಛಾದಂ ಶಕ್ತಿಮಂಡಲ ರೂಪಿಣಮ್ |
@@ -832,8 +1106,12 @@ export const YOGINI_64_STANZAS: MantraStanza[] = [
     headingKn: "ಫಲಶ್ರುತಿ · Blessings of Chanting All 64 Yogini Mantras",
     verseKn: `ಚತುಃಷಷ್ಟಿ ಯೋಗಿನೀ ನಾಮ ಯಃ ಪಠೇನ್ನಿಯತಃ ಶುಚಿಃ |
 ಸರ್ವವಿಘ್ನ ವಿನಿರ್ಮುಕ್ತಃ ಸಿದ್ಧಿಂ ಪ್ರಾಪ್ನೋತಿ ಶಾಶ್ವತೀಮ್ || ಫಲಶ್ರುತಿಃ ||`,
-    meaningKn: `ಪವಿತ್ರ ಮನಸ್ಸಿನಿಂದ ಈ ೬೪ ಯೋಗಿನಿಯರ ಪ್ರತ್ಯೇಕ ಮಂತ್ರ ಮತ್ತು ನಾಮಾವಳಿಯನ್ನು ಪಠಿಸುವ ಸಾಧಕನಿಗೆ ಸಮಸ್ತ ವಿಘ್ನಗಳು ದೂರವಾಗುತ್ತವೆ; ಧೈರ್ಯ, ಆರೋಗ್ಯ, ಜ್ಞಾನ, ರಕ್ಷಣೆ ಮತ್ತು ದೈವಾನುಗ್ರಹ ನಿರಂತರವಾಗಿ ಲಭಿಸುತ್ತದೆ.`,
-    meaningEn: `One who recites all 64 individual Yogini mantras with purity and devotion overcomes every obstacle and attains enduring protection, clarity, vitality, and spiritual grace.`,
+    meaningKn: `ಪವಿತ್ರ ಮನಸ್ಸಿನಿಂದ ಈ ೬೪ ಯೋಗಿನಿಯರ ಪ್ರತ್ಯೇಕ ಮಂತ್ರ ಮತ್ತು ನಾಮಾವಳಿಯನ್ನು ಪಠಿಸುವ ಸಾಧಕನಿಗೆ ಸಮಸ್ತ ವಿಘ್ನಗಳು ದೂರವಾಗುತ್ತವೆ; ಧೈರ್ಯ, ಆರೋಗ್ಯ, ಜ್ಞಾನ, ರಕ್ಷಣೆ ಮತ್ತು ದೈವಾನುಗ್ರಹ ನಿರಂತರವಾಗಿ ಲಭಿಸುತ್ತದೆ.
+
+✦ ಸಮಗ್ರ ಫಲಶ್ರುತಿ: ನಿತ್ಯ ಪಠಣ ಅಥವಾ ಅಷ್ಟಮಿ, ಪೌರ್ಣಮಿ ಹಾಗೂ ನವರಾತ್ರಿಗಳಲ್ಲಿ ೬೪ ಯೋಗಿನೀ ಮಂತ್ರ ಜಪ ಮಾಡುವುದರಿಂದ ಕುಟುಂಬ ರಕ್ಷಣೆ, ಗ್ರಹದೋಷ ಶಾಂತಿ, ಆರ್ಥಿಕ ಸಮೃದ್ಧಿ, ಶತ್ರುನಿವಾರಣೆ ಮತ್ತು ಪರಮ ಶಕ್ತಿಸಾಕ್ಷಾತ್ಕಾರ ಲಭಿಸುತ್ತದೆ.`,
+    meaningEn: `One who recites all 64 individual Yogini mantras with purity and devotion overcomes every obstacle and attains enduring protection, clarity, vitality, and spiritual grace.
+
+✦ Combined Phala: Reciting these 64 Yogini mantras daily—or especially on Ashtami, Purnima, and Navaratri—bestows household protection, planetary pacification, prosperity, victory over adversity, and deep spiritual awakening.`,
   },
 ];
 

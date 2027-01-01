@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { Sparkles, Volume2, Copy, Check, Compass, User } from "lucide-react";
 import { transliterateFromKannada } from "../utils/indicTransliterator";
 
@@ -522,10 +522,23 @@ Born in "${finalGotraEn}" Gotra, under "${selectedNakshatraObj.en}" Nakshatra an
   };
 
   const [isReciting, setIsReciting] = useState(false);
+  const reciteTimerRef = useRef<number | null>(null);
+  const reciteRunIdRef = useRef<number>(0);
+
+  const clearReciteTimer = () => {
+    if (reciteTimerRef.current !== null && typeof window !== "undefined") {
+      window.clearInterval(reciteTimerRef.current);
+      reciteTimerRef.current = null;
+    }
+  };
 
   const stopSankalpaRecitation = () => {
+    reciteRunIdRef.current += 1;
+    clearReciteTimer();
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
+      try {
+        window.speechSynthesis.cancel();
+      } catch {}
     }
     setIsReciting(false);
     if (typeof window !== "undefined") {
@@ -538,8 +551,25 @@ Born in "${finalGotraEn}" Gotra, under "${selectedNakshatraObj.en}" Nakshatra an
   };
 
   useEffect(() => {
+    const onExternalStop = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ stage: number; isReciting: boolean }>).detail;
+      if (detail && detail.isReciting === false) {
+        reciteRunIdRef.current += 1;
+        clearReciteTimer();
+        setIsReciting(false);
+      }
+    };
+    window.addEventListener("sankalpa-geo-stage", onExternalStop);
     return () => {
+      window.removeEventListener("sankalpa-geo-stage", onExternalStop);
+      reciteRunIdRef.current += 1;
+      clearReciteTimer();
       if (typeof window !== "undefined") {
+        if ("speechSynthesis" in window) {
+          try {
+            window.speechSynthesis.cancel();
+          } catch {}
+        }
         window.dispatchEvent(
           new CustomEvent("sankalpa-geo-stage", {
             detail: { stage: -1, isReciting: false },
@@ -555,6 +585,10 @@ Born in "${finalGotraEn}" Gotra, under "${selectedNakshatraObj.en}" Nakshatra an
       stopSankalpaRecitation();
       return;
     }
+    const myRunId = reciteRunIdRef.current + 1;
+    reciteRunIdRef.current = myRunId;
+    clearReciteTimer();
+
     const textToSpeak =
       activeScriptTab === "sa"
         ? sankalpaSanskrit
@@ -579,22 +613,41 @@ Born in "${finalGotraEn}" Gotra, under "${selectedNakshatraObj.en}" Nakshatra an
     setIsReciting(true);
     emitStage(0, true);
 
-    let fallbackTimer: number | null = null;
     let stageIdx = 0;
 
+    const pickIndicVoice = (): SpeechSynthesisVoice | null => {
+      if (typeof window.speechSynthesis === "undefined") return null;
+      try {
+        const voices = window.speechSynthesis.getVoices() || [];
+        const preferredPrefix = activeScriptTab === "sa" ? "sa" : "kn";
+        return (
+          voices.find((v) => v.lang && v.lang.toLowerCase().startsWith(preferredPrefix)) ||
+          voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("kn")) ||
+          voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("sa")) ||
+          voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("hi")) ||
+          null
+        );
+      } catch {
+        return null;
+      }
+    };
+
+    const chosenVoice = pickIndicVoice();
     if (typeof window.speechSynthesis !== "undefined") {
-      window.speechSynthesis.cancel();
+      try {
+        window.speechSynthesis.cancel();
+      } catch {}
+    }
+
+    if (chosenVoice && typeof window.speechSynthesis !== "undefined") {
       const u = new SpeechSynthesisUtterance(textToSpeak);
-      u.lang =
-        activeScriptTab === "sa"
-          ? "hi-IN"
-          : activeScriptTab === "en"
-          ? "en-IN"
-          : "kn-IN";
+      u.voice = chosenVoice;
+      u.lang = chosenVoice.lang;
       u.rate = 0.88;
 
       let gotBoundary = false;
       u.onboundary = (ev) => {
+        if (myRunId !== reciteRunIdRef.current) return;
         gotBoundary = true;
         const ch = ev.charIndex || 0;
         let nextStage = 0;
@@ -609,7 +662,11 @@ Born in "${finalGotraEn}" Gotra, under "${selectedNakshatraObj.en}" Nakshatra an
         }
       };
 
-      fallbackTimer = window.setInterval(() => {
+      reciteTimerRef.current = window.setInterval(() => {
+        if (myRunId !== reciteRunIdRef.current) {
+          clearReciteTimer();
+          return;
+        }
         if (!gotBoundary) {
           stageIdx = Math.min(4, stageIdx + 1);
           emitStage(stageIdx, true);
@@ -617,7 +674,8 @@ Born in "${finalGotraEn}" Gotra, under "${selectedNakshatraObj.en}" Nakshatra an
       }, 2600);
 
       const cleanup = () => {
-        if (fallbackTimer !== null) window.clearInterval(fallbackTimer);
+        if (myRunId !== reciteRunIdRef.current) return;
+        clearReciteTimer();
         setIsReciting(false);
         emitStage(-1, false);
       };
@@ -625,10 +683,15 @@ Born in "${finalGotraEn}" Gotra, under "${selectedNakshatraObj.en}" Nakshatra an
       u.onerror = cleanup;
       window.speechSynthesis.speak(u);
     } else {
-      fallbackTimer = window.setInterval(() => {
+      // Never play foreign/English browser voices for Sanskrit/Kannada Sankalpa — run silent visual highlight only
+      reciteTimerRef.current = window.setInterval(() => {
+        if (myRunId !== reciteRunIdRef.current) {
+          clearReciteTimer();
+          return;
+        }
         stageIdx += 1;
         if (stageIdx > 4) {
-          if (fallbackTimer !== null) window.clearInterval(fallbackTimer);
+          clearReciteTimer();
           setIsReciting(false);
           emitStage(-1, false);
         } else {

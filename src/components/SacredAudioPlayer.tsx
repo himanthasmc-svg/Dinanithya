@@ -225,17 +225,20 @@ export const SacredAudioPlayer: React.FC<SacredAudioPlayerProps> = ({
     const utterance = new SpeechSynthesisUtterance(chantText);
     const voices = window.speechSynthesis.getVoices();
     const preferredVoice =
-      voices.find((v) => v.lang.startsWith("kn")) ||
-      voices.find((v) => v.lang.startsWith("hi")) ||
-      voices.find((v) => v.lang.startsWith("sa")) ||
-      voices.find((v) => v.lang.includes("IN"));
+      voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("kn")) ||
+      voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("sa")) ||
+      voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("hi")) ||
+      null;
 
-    if (preferredVoice) {
-      utterance.voice = preferredVoice;
-      utterance.lang = preferredVoice.lang;
-    } else {
-      utterance.lang = "kn-IN";
+    if (!preferredVoice) {
+      speechActiveRef.current = false;
+      setIsPlaying(false);
+      setStatusMessage("No Kannada/Sanskrit voice installed on this device — foreign voice playback is disabled.");
+      return;
     }
+
+    utterance.voice = preferredVoice;
+    utterance.lang = preferredVoice.lang;
     utterance.rate = playbackRate * 0.9;
     utterance.pitch = 0.95;
     utterance.volume = isMuted ? 0 : 1;

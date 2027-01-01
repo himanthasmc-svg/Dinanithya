@@ -415,6 +415,144 @@ export async function setDefaultSlotHidden(params: {
   return { ok: true };
 }
 
+export async function reorderCustomMediaImage(params: {
+  slotKey: string;
+  imageId: string;
+  direction: "left" | "right";
+  baseUrl?: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const token = getAdminMediaToken();
+  if (!token) {
+    return {
+      ok: false,
+      error: "Please unlock Admin Mode first.",
+    };
+  }
+  const prefix = params.baseUrl ? params.baseUrl.replace(/\/+$/, "") : "";
+  const res = await fetch(`${prefix}/api/custom-media/reorder`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      slotKey: params.slotKey,
+      imageId: params.imageId,
+      direction: params.direction,
+    }),
+  });
+  if (res.status === 401) {
+    lockAdminMedia();
+    return { ok: false, error: "Session expired, please unlock again." };
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.customMediaMap) {
+    return { ok: false, error: data?.error || "Failed to reorder image" };
+  }
+  setCustomMediaMapSnapshot(data.customMediaMap as CustomMediaMap);
+  return { ok: true };
+}
+
+export async function updateCustomMediaCaption(params: {
+  slotKey: string;
+  imageId: string;
+  caption: string;
+  baseUrl?: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const token = getAdminMediaToken();
+  if (!token) {
+    return {
+      ok: false,
+      error: "Please unlock Admin Mode first.",
+    };
+  }
+  const prefix = params.baseUrl ? params.baseUrl.replace(/\/+$/, "") : "";
+  const res = await fetch(`${prefix}/api/custom-media/caption`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      slotKey: params.slotKey,
+      imageId: params.imageId,
+      caption: params.caption,
+    }),
+  });
+  if (res.status === 401) {
+    lockAdminMedia();
+    return { ok: false, error: "Session expired, please unlock again." };
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.customMediaMap) {
+    return { ok: false, error: data?.error || "Failed to update caption" };
+  }
+  setCustomMediaMapSnapshot(data.customMediaMap as CustomMediaMap);
+  return { ok: true };
+}
+
+export async function saveMantraOverrideApi(params: {
+  mantraId: string;
+  override: Record<string, any> | null;
+  baseUrl?: string;
+}): Promise<{ ok: boolean; error?: string; mantraOverrides?: Record<string, any> }> {
+  const token = getAdminMediaToken();
+  if (!token) {
+    return { ok: false, error: "Please unlock Admin Mode first." };
+  }
+  const prefix = params.baseUrl ? params.baseUrl.replace(/\/+$/, "") : "";
+  const res = await fetch(`${prefix}/api/mantras-override`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      mantraId: params.mantraId,
+      override: params.override,
+    }),
+  });
+  if (res.status === 401) {
+    lockAdminMedia();
+    return { ok: false, error: "Session expired, please unlock again." };
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    return { ok: false, error: data?.error || "Failed to save mantra edits" };
+  }
+  return { ok: true, mantraOverrides: data?.mantraOverrides };
+}
+
+export async function saveTabAssignmentsApi(params: {
+  tabAssignments: Record<string, string[]>;
+  baseUrl?: string;
+}): Promise<{ ok: boolean; error?: string; tabAssignments?: Record<string, string[]> }> {
+  const token = getAdminMediaToken();
+  if (!token) {
+    return { ok: false, error: "Please unlock Admin Mode first." };
+  }
+  const prefix = params.baseUrl ? params.baseUrl.replace(/\/+$/, "") : "";
+  const res = await fetch(`${prefix}/api/tab-assignments`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      tabAssignments: params.tabAssignments,
+    }),
+  });
+  if (res.status === 401) {
+    lockAdminMedia();
+    return { ok: false, error: "Session expired, please unlock again." };
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    return { ok: false, error: data?.error || "Failed to save tab assignments" };
+  }
+  return { ok: true, tabAssignments: data?.tabAssignments };
+}
+
 export function useCustomMediaStore() {
   const [, setTick] = useState(0);
 

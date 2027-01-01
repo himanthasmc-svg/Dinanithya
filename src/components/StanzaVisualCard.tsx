@@ -11,6 +11,7 @@ import {
   ZoomIn,
   X,
   Volume2,
+  VolumeX,
   Lock,
   Unlock,
   ShieldCheck,
@@ -22,18 +23,24 @@ import {
   Loader2,
   EyeOff,
   RotateCcw,
+  Pencil,
+  Check,
 } from "lucide-react";
 import {
   CustomMediaItem,
   deleteCustomMediaImage,
   fetchCustomMediaMap,
   lockAdminMedia,
+  reorderCustomMediaImage,
   setDefaultSlotHidden,
   unlockAdminMedia,
+  updateCustomMediaCaption,
   uploadCustomMediaImage,
   useCustomMediaStore,
 } from "../utils/customMediaApi";
 import { YOGINI_64_STANZA_VISUALS } from "../data/yogini64Data";
+import { ASHTADASHA_18_VISUALS } from "../data/ashtadashaShaktipeethaData";
+import { SHANMUKHA_STANZA_VISUALS } from "../data/shanmukhaStotrasData";
 import {
   GANESHA_BASE64 as ganeshaImg,
   SHIVA_BASE64 as shivaImg,
@@ -110,6 +117,7 @@ import {
   SHANI_KAVACHA_BODY_PORTRAITS_B64,
   SHIVA_MANASA_PORTRAITS_B64,
   SHIVASHTAKAM_PORTRAITS_B64,
+  BILVA_SHIVALINGA_CAROUSEL_B64,
   MAHISHASURA_MARDINI_STANZA_PORTRAITS_B64,
   SWARNAGOURI_SHODASHANAMA_PORTRAITS_B64,
   PANCHACHARYA_PANCHALINGA_B64,
@@ -298,7 +306,7 @@ export function resolveMantraDeityImage(
   }
   if (mantraId === "bilvashtakam") {
     return (
-      SHIVASHTAKAM_PORTRAITS_B64[8] ||
+      BILVA_SHIVALINGA_CAROUSEL_B64[0] ||
       DWADASHA_LINGA_PORTRAITS_B64[8] ||
       LINGASHTAKAM_STANZA_PORTRAITS_B64[0] ||
       shivaImg
@@ -338,6 +346,9 @@ export function resolveMantraDeityImage(
   }
   if (mantraId === "chausath-yogini-stotra-temples") {
     return "/deity-art/yogini_temple_mandala.jpg";
+  }
+  if (mantraId === "sri-shanmukha-subrahmanya-stotram") {
+    return "/deity-art/shanmukha_01_six_faces_hero.jpg";
   }
   if (customImageUrl) return customImageUrl;
   if (mantraId === "ashtabhairava-namavali") {
@@ -436,7 +447,7 @@ export function isFullWidthMultiPanelStanza(
   if (
     mantraId === "ashtadasha-shaktipeetha-stotram" &&
     stanzaIndex >= 0 &&
-    stanzaIndex <= 8
+    stanzaIndex <= 5
   ) {
     return true;
   }
@@ -845,6 +856,12 @@ function captureOriginRect(originEl?: HTMLElement | null): ZoomOriginRect | null
   return { left: r.left, top: r.top, width: r.width, height: r.height };
 }
 
+export interface ZoomCarouselSlide {
+  src: string;
+  title?: string;
+  subtitle?: string;
+}
+
 export interface FullPageZoomPayload {
   mode: "image" | "animation" | "both";
   imageSrc?: string;
@@ -853,6 +870,8 @@ export interface FullPageZoomPayload {
   subtitleKn?: string;
   renderAnimation?: (isFullPage: boolean) => React.ReactNode;
   originRect?: ZoomOriginRect | null;
+  slides?: ZoomCarouselSlide[];
+  initialSlideIndex?: number;
 }
 
 type ZoomListener = (payload: FullPageZoomPayload | null) => void;
@@ -863,7 +882,9 @@ export function openFullPageImageZoom(
   title?: string,
   subtitle?: string,
   renderCompanionAnimation?: (isFullPage: boolean) => React.ReactNode,
-  originEl?: HTMLElement | null
+  originEl?: HTMLElement | null,
+  slides?: ZoomCarouselSlide[],
+  initialSlideIndex?: number
 ): void {
   const payload: FullPageZoomPayload = {
     mode: "image",
@@ -873,6 +894,8 @@ export function openFullPageImageZoom(
     subtitleKn: subtitle,
     renderAnimation: renderCompanionAnimation,
     originRect: captureOriginRect(originEl),
+    slides: slides && slides.length > 1 ? slides : undefined,
+    initialSlideIndex: typeof initialSlideIndex === "number" ? initialSlideIndex : 0,
   };
   zoomListeners.forEach((fn) => fn(payload));
 }
@@ -965,6 +988,8 @@ const SacredAutoPlayVideo: React.FC<{
 }> = ({ src, poster, title, className = "", onError, onVideoNode }) => {
   const localRef = useRef<HTMLVideoElement | null>(null);
   const [isPaused, setIsPaused] = useState<boolean>(true);
+  const [isMuted, setIsMuted] = useState<boolean>(true);
+  const hasShlokaAudio = true;
 
   const attemptPlay = (el: HTMLVideoElement | null, allowUnmute = false) => {
     if (!el) return;
@@ -973,15 +998,25 @@ const SacredAutoPlayVideo: React.FC<{
     if (!allowUnmute) {
       el.muted = true;
       el.defaultMuted = true;
+      setIsMuted(true);
+    } else if (hasShlokaAudio) {
+      el.muted = false;
+      el.defaultMuted = false;
+      el.volume = 1;
+      setIsMuted(false);
     }
     const playPromise = el.play();
     if (playPromise && typeof playPromise.then === "function") {
       playPromise
-        .then(() => setIsPaused(false))
+        .then(() => {
+          setIsPaused(false);
+          setIsMuted(el.muted || el.volume === 0);
+        })
         .catch(() => {
           if (allowUnmute) {
             el.muted = true;
             el.defaultMuted = true;
+            setIsMuted(true);
             el.play()
               .then(() => setIsPaused(false))
               .catch(() => setIsPaused(true));
@@ -994,10 +1029,27 @@ const SacredAutoPlayVideo: React.FC<{
     }
   };
 
+  const toggleAudio = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const el = localRef.current;
+    if (!el) return;
+    const nextMuted = !(el.muted || el.volume === 0);
+    el.muted = nextMuted;
+    el.defaultMuted = nextMuted;
+    if (!nextMuted) {
+      el.volume = 1;
+      if (el.paused) {
+        el.play().catch(() => {});
+      }
+    }
+    setIsMuted(nextMuted);
+  };
+
   useEffect(() => {
     const el = localRef.current;
     if (!el) return;
     setIsPaused(el.paused);
+    setIsMuted(true);
     attemptPlay(el, false);
     const retry = window.setTimeout(() => {
       if (el.paused) attemptPlay(el, false);
@@ -1032,6 +1084,7 @@ const SacredAutoPlayVideo: React.FC<{
         onPlaying={() => setIsPaused(false)}
         onPause={() => setIsPaused(true)}
         onEnded={() => setIsPaused(true)}
+        onVolumeChange={(e) => setIsMuted(e.currentTarget.muted || e.currentTarget.volume === 0)}
         onClick={(e) => {
           if (e.currentTarget.paused) {
             e.preventDefault();
@@ -1041,6 +1094,30 @@ const SacredAutoPlayVideo: React.FC<{
         onError={onError}
         className={className}
       />
+      {hasShlokaAudio && (
+        <button
+          type="button"
+          onClick={toggleAudio}
+          title={isMuted ? "Unmute Shloka Audio (ಶ್ಲೋಕ ಧ್ವನಿ ಕೇಳಿ)" : "Mute Shloka Audio"}
+          className={`absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-bold shadow-lg cursor-pointer transition-colors ${
+            isMuted
+              ? "bg-[#9A3412]/90 hover:bg-[#9A3412] text-amber-100 border-amber-300/60"
+              : "bg-emerald-800/90 hover:bg-emerald-700 text-emerald-100 border-emerald-300/60"
+          }`}
+        >
+          {isMuted ? (
+            <>
+              <VolumeX className="w-3.5 h-3.5" />
+              <span>ಶ್ಲೋಕ ಧ್ವನಿ · Unmute</span>
+            </>
+          ) : (
+            <>
+              <Volume2 className="w-3.5 h-3.5" />
+              <span>Audio ON</span>
+            </>
+          )}
+        </button>
+      )}
       {isPaused && (
         <button
           type="button"
@@ -1048,7 +1125,7 @@ const SacredAutoPlayVideo: React.FC<{
             e.stopPropagation();
             attemptPlay(localRef.current, true);
           }}
-          title="Play Sacred Animation"
+          title="Play Sacred Animation with Shloka Audio"
           className="absolute inset-0 m-auto w-14 h-14 rounded-full bg-[#9A3412]/90 hover:bg-[#9A3412] text-amber-100 border-2 border-amber-300/80 shadow-xl flex items-center justify-center cursor-pointer transition-transform hover:scale-105 z-10"
         >
           <Play className="w-6 h-6 fill-current ml-0.5" />
@@ -1068,6 +1145,20 @@ export const FullPageZoomHost: React.FC = () => {
   );
   const panelRef = useRef<HTMLDivElement | null>(null);
   const backdropRef = useRef<HTMLDivElement | null>(null);
+  const touchStartXRef = useRef<number | null>(null);
+
+  const zoomSlides = activeZoom?.slides && activeZoom.slides.length > 1 ? activeZoom.slides : null;
+  const [zoomSlideIdx, setZoomSlideIdx] = useState<number>(0);
+
+  const activeZoomSlide = zoomSlides ? zoomSlides[zoomSlideIdx % zoomSlides.length] : null;
+  const activeZoomImageSrc = activeZoomSlide?.src || activeZoom?.imageSrc;
+  const activeZoomTitle = activeZoomSlide?.title || activeZoom?.titleKn || "";
+  const activeZoomSubtitle = activeZoomSlide?.subtitle || activeZoom?.subtitleKn;
+
+  const stepZoomSlide = (delta: number) => {
+    if (!zoomSlides || zoomSlides.length <= 1) return;
+    setZoomSlideIdx((prev) => (prev + delta + zoomSlides.length) % zoomSlides.length);
+  };
 
   const requestCloseZoom = () => {
     if (!activeZoom || isClosing) return;
@@ -1115,9 +1206,15 @@ export const FullPageZoomHost: React.FC = () => {
       if (payload) {
         setViewMode(payload.mode);
         setMetrics(computeZoomMetrics(payload.originRect));
+        setZoomSlideIdx(
+          payload.slides && payload.slides.length > 0
+            ? Math.max(0, Math.min(payload.slides.length - 1, payload.initialSlideIndex || 0))
+            : 0
+        );
         setResolvedImgSrc(payload.imageSrc || "");
       } else {
         setResolvedImgSrc("");
+        setZoomSlideIdx(0);
       }
     };
     zoomListeners.add(listener);
@@ -1129,7 +1226,7 @@ export const FullPageZoomHost: React.FC = () => {
   // Automatically generate crisp 4K UHD (3840px) sharpened source for every enlarged image
   useEffect(() => {
     let cancelled = false;
-    const rawSrc = activeZoom?.imageSrc;
+    const rawSrc = activeZoomImageSrc;
     if (!rawSrc) {
       setResolvedImgSrc("");
       return;
@@ -1143,13 +1240,15 @@ export const FullPageZoomHost: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [activeZoom]);
+  }, [activeZoomImageSrc]);
 
   useEffect(() => {
     if (!activeZoom) return;
     const onResize = () => setMetrics(computeZoomMetrics(activeZoom.originRect));
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") requestCloseZoom();
+      else if (e.key === "ArrowLeft" && zoomSlides) stepZoomSlide(-1);
+      else if (e.key === "ArrowRight" && zoomSlides) stepZoomSlide(1);
     };
     window.addEventListener("resize", onResize);
     window.addEventListener("keydown", onKey);
@@ -1157,7 +1256,7 @@ export const FullPageZoomHost: React.FC = () => {
       window.removeEventListener("resize", onResize);
       window.removeEventListener("keydown", onKey);
     };
-  }, [activeZoom, isClosing]);
+  }, [activeZoom, isClosing, zoomSlides]);
 
   // Smooth non-modal FLIP expansion out of clicked image -> fluid 16:9 in-place stage,
   // then clear transform immediately so 4K pixels composite cleanly at native 1:1 clarity.
@@ -1249,8 +1348,8 @@ export const FullPageZoomHost: React.FC = () => {
 
   if (!activeZoom) return null;
 
-  const displaySrc = resolvedImgSrc || activeZoom.imageSrc || "";
-  const hasImage = Boolean(activeZoom.imageSrc);
+  const displaySrc = resolvedImgSrc || activeZoomImageSrc || "";
+  const hasImage = Boolean(activeZoomImageSrc);
   const hasAnim = Boolean(activeZoom.renderAnimation);
   const effectiveMode: "image" | "animation" | "both" =
     viewMode === "both" && hasImage && hasAnim
@@ -1264,7 +1363,7 @@ export const FullPageZoomHost: React.FC = () => {
   return (
     <div
       ref={backdropRef}
-      aria-label={activeZoom.titleKn}
+      aria-label={activeZoomTitle}
       onClick={requestCloseZoom}
       className="fixed inset-0 z-50 w-full h-full bg-[#090605]/84 backdrop-blur-[2px] overflow-hidden overscroll-contain"
     >
@@ -1272,6 +1371,20 @@ export const FullPageZoomHost: React.FC = () => {
       <div
         ref={panelRef}
         onClick={(e) => e.stopPropagation()}
+        onTouchStart={(e) => {
+          touchStartXRef.current = e.touches[0]?.clientX ?? null;
+        }}
+        onTouchEnd={(e) => {
+          if (!zoomSlides || touchStartXRef.current === null) return;
+          const endX = e.changedTouches[0]?.clientX;
+          if (typeof endX === "number") {
+            const dx = endX - touchStartXRef.current;
+            if (Math.abs(dx) > 45) {
+              stepZoomSlide(dx < 0 ? 1 : -1);
+            }
+          }
+          touchStartXRef.current = null;
+        }}
         style={{
           position: metrics.isTallFrame ? "absolute" : "fixed",
           top: `${metrics.panelTop}px`,
@@ -1284,6 +1397,36 @@ export const FullPageZoomHost: React.FC = () => {
         }}
         className="group aspect-video rounded-xl border border-amber-500/45 shadow-2xl overflow-hidden flex items-center justify-center"
       >
+        {zoomSlides && zoomSlides.length > 1 && (
+          <>
+            <div className="absolute top-2.5 left-2.5 z-20 px-2.5 py-1 rounded-md bg-black/75 border border-amber-500/40 text-xs font-mono font-bold text-amber-200 backdrop-blur-xs">
+              {zoomSlideIdx + 1} / {zoomSlides.length}
+            </div>
+            <button
+              type="button"
+              onClick={() => stepZoomSlide(-1)}
+              aria-label="Previous slide"
+              className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-black/75 hover:bg-[#9A3412] text-amber-100 border border-amber-400/50 flex items-center justify-center shadow-lg cursor-pointer transition-colors"
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => stepZoomSlide(1)}
+              aria-label="Next slide"
+              className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-black/75 hover:bg-[#9A3412] text-amber-100 border border-amber-400/50 flex items-center justify-center shadow-lg cursor-pointer transition-colors"
+            >
+              <ChevronRight className="w-5 h-5" />
+            </button>
+            {(activeZoomTitle || activeZoomSubtitle) && (
+              <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 max-w-[85%] px-3 py-1 rounded-lg bg-black/75 border border-amber-500/30 text-center backdrop-blur-xs">
+                <p className="text-xs font-semibold text-amber-200 truncate">
+                  {activeZoomTitle}
+                </p>
+              </div>
+            )}
+          </>
+        )}
         {/* Edge-to-Edge 16:9 4K Visual / Animation Stage */}
         {effectiveMode === "both" && hasImage && hasAnim ? (
           <div className="w-full h-full grid grid-cols-1 lg:grid-cols-2 gap-2 p-2 items-stretch">
@@ -1299,7 +1442,7 @@ export const FullPageZoomHost: React.FC = () => {
                   src={displaySrc}
                   alt={activeZoom.imageAlt || activeZoom.titleKn}
                   loading="eager"
-                  decoding="sync"
+                  decoding="async"
                   style={{ imageRendering: "high-quality" as React.CSSProperties["imageRendering"] }}
                   className="w-full h-full object-contain select-none"
                 />
@@ -1332,7 +1475,7 @@ export const FullPageZoomHost: React.FC = () => {
                 src={displaySrc}
                 alt={activeZoom.imageAlt || activeZoom.titleKn}
                 loading="eager"
-                decoding="sync"
+                decoding="async"
                 style={{ imageRendering: "high-quality" as React.CSSProperties["imageRendering"] }}
                 className="w-full h-full object-contain select-none"
               />
@@ -1853,7 +1996,7 @@ const StanzaCardImgBox: React.FC<{
               src={crispSrc}
               alt={alt}
               loading="lazy"
-              decoding="sync"
+              decoding="async"
               style={{ imageRendering: "high-quality" as React.CSSProperties["imageRendering"] }}
               onClick={triggerZoom}
               title="16:9 4K ದರ್ಶನಕ್ಕೆ ಕ್ಲಿಕ್ ಮಾಡಿ (Click to Enlarge to 16:9 Screen Size)"
@@ -1939,7 +2082,7 @@ export const SacredHeroImageCard: React.FC<{
               alt={alt}
               referrerPolicy="no-referrer"
               loading="eager"
-              decoding="sync"
+              decoding="async"
               style={{ imageRendering: "high-quality" as React.CSSProperties["imageRendering"] }}
               onClick={() =>
                 openFullPageImageZoom(
@@ -2073,7 +2216,7 @@ const CompactSideZoomBox: React.FC<{
               src={crispSrc}
               alt={alt}
               loading="lazy"
-              decoding="sync"
+              decoding="async"
               style={{ imageRendering: "high-quality" as React.CSSProperties["imageRendering"] }}
               onClick={() =>
                 openFullPageImageZoom(
@@ -2231,6 +2374,20 @@ const SankalpaGeoAnimatorCard: React.FC = () => {
   const [isRecitePlaying, setIsRecitePlaying] = useState<boolean>(false);
   const [mapView, setMapView] = useState<"jambudweepa" | "bharata">("jambudweepa");
   const imgRef = useRef<HTMLImageElement | null>(null);
+  const geoTimerRef = useRef<number | null>(null);
+  const geoTimeoutRef = useRef<number | null>(null);
+  const geoRunIdRef = useRef<number>(0);
+
+  const clearGeoTimers = () => {
+    if (geoTimerRef.current !== null && typeof window !== "undefined") {
+      window.clearInterval(geoTimerRef.current);
+      geoTimerRef.current = null;
+    }
+    if (geoTimeoutRef.current !== null && typeof window !== "undefined") {
+      window.clearTimeout(geoTimeoutRef.current);
+      geoTimeoutRef.current = null;
+    }
+  };
 
   // Sync automatically with SankalpaGeneratorSection's speech recitation events
   useEffect(() => {
@@ -2241,11 +2398,17 @@ const SankalpaGeoAnimatorCard: React.FC = () => {
         setIsRecitePlaying(true);
         setActiveStage(detail.stage);
       } else if (!detail.isReciting) {
+        geoRunIdRef.current += 1;
+        clearGeoTimers();
         setIsRecitePlaying(false);
       }
     };
     window.addEventListener("sankalpa-geo-stage", onGeoStage);
-    return () => window.removeEventListener("sankalpa-geo-stage", onGeoStage);
+    return () => {
+      window.removeEventListener("sankalpa-geo-stage", onGeoStage);
+      geoRunIdRef.current += 1;
+      clearGeoTimers();
+    };
   }, []);
 
   // Gentle meditative cycling across the 5 Sankalpa regions when idle
@@ -2260,36 +2423,80 @@ const SankalpaGeoAnimatorCard: React.FC = () => {
   const speakGeographySequence = () => {
     if (typeof window === "undefined") return;
     if (isRecitePlaying) {
-      if (typeof window.speechSynthesis !== "undefined") window.speechSynthesis.cancel();
+      geoRunIdRef.current += 1;
+      clearGeoTimers();
+      if (typeof window.speechSynthesis !== "undefined") {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {}
+      }
       setIsRecitePlaying(false);
+      window.dispatchEvent(
+        new CustomEvent("sankalpa-geo-stage", {
+          detail: { stage: -1, isReciting: false },
+        })
+      );
       return;
     }
+    const myRunId = geoRunIdRef.current + 1;
+    geoRunIdRef.current = myRunId;
+    clearGeoTimers();
+
     const line =
       "ಜಂಬೂದ್ವೀಪೇ, ಭರತವರ್ಷೇ ಭರತಖಂಡೇ, ದಕ್ಷಿಣಾಪಥೇ ದಂಡಕಾರಣ್ಯೇ ರಾಮಕ್ಷೇತ್ರೇ, ಗೋದಾವರ್ಯಾಃ ಕೃಷ್ಣಾ ಕಾವೇರ್ಯೋಃ ಮಧ್ಯದೇಶೇ, ಸ್ವಗೃಹೇ";
     setIsRecitePlaying(true);
     setActiveStage(0);
 
     let step = 0;
-    const timer = window.setInterval(() => {
+    geoTimerRef.current = window.setInterval(() => {
+      if (myRunId !== geoRunIdRef.current) {
+        clearGeoTimers();
+        return;
+      }
       step = Math.min(SANKALPA_GEO_STAGES.length - 1, step + 1);
       setActiveStage(step);
     }, 1850);
 
+    const pickIndicVoice = (): SpeechSynthesisVoice | null => {
+      if (typeof window.speechSynthesis === "undefined") return null;
+      try {
+        const voices = window.speechSynthesis.getVoices() || [];
+        return (
+          voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("kn")) ||
+          voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("sa")) ||
+          voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("hi")) ||
+          null
+        );
+      } catch {
+        return null;
+      }
+    };
+
+    const chosenVoice = pickIndicVoice();
     if (typeof window.speechSynthesis !== "undefined") {
-      window.speechSynthesis.cancel();
+      try {
+        window.speechSynthesis.cancel();
+      } catch {}
+    }
+
+    if (chosenVoice && typeof window.speechSynthesis !== "undefined") {
       const u = new SpeechSynthesisUtterance(line);
-      u.lang = "kn-IN";
+      u.voice = chosenVoice;
+      u.lang = chosenVoice.lang;
       u.rate = 0.85;
       const done = () => {
-        window.clearInterval(timer);
+        if (myRunId !== geoRunIdRef.current) return;
+        clearGeoTimers();
         setIsRecitePlaying(false);
       };
       u.onend = done;
       u.onerror = done;
       window.speechSynthesis.speak(u);
     } else {
-      window.setTimeout(() => {
-        window.clearInterval(timer);
+      // Never speak Kannada/Sanskrit in a foreign default voice — run silent visual highlight only
+      geoTimeoutRef.current = window.setTimeout(() => {
+        if (myRunId !== geoRunIdRef.current) return;
+        clearGeoTimers();
         setIsRecitePlaying(false);
       }, 9500);
     }
@@ -2487,7 +2694,7 @@ const SankalpaGeoAnimatorCard: React.FC = () => {
             src={crispDisplayedImg}
             alt="Jambudweepa Bharata Varsha Dandakaranya Dakshinapatha Sacred Vedic Geography"
             loading="eager"
-            decoding="sync"
+            decoding="async"
             style={{ imageRendering: "high-quality" as React.CSSProperties["imageRendering"] }}
             onClick={() =>
               openFullPageImageZoom(
@@ -3783,6 +3990,40 @@ const StanzaRightVisualInner: React.FC<StanzaRightVisualProps> = ({
 
   // 3B. Ashtadasha Shaktipeetha Stotram (Tab #42): Realistic Images of the Specific Shaktipeetha Devis in Each Stanza
   if (mantraId === "ashtadasha-shaktipeetha-stotram") {
+    if (stanzaIndex >= 6) {
+      const pIdx = stanzaIndex - 6;
+      const pv = ASHTADASHA_18_VISUALS[pIdx] || ASHTADASHA_18_VISUALS[0];
+      return (
+        <div className="w-full bg-[#1C1410] text-white overflow-hidden">
+          <div className="px-3.5 py-2 bg-[#241913] border-b border-amber-500/20 flex items-center justify-between gap-2">
+            <span className="text-xs font-bold text-amber-300 font-serif-sacred truncate">
+              {pv.titleKn}
+            </span>
+            <span className="text-[10px] px-2 py-0.5 rounded bg-[#9A3412] text-amber-100 font-semibold shrink-0">
+              Peetha #{pv.num}/18
+            </span>
+          </div>
+          <StanzaCardImgBox
+            src={pv.img}
+            alt={pv.titleEn}
+            titleKn={pv.titleKn}
+            subtitleKn={pv.locationKn}
+            variant="default"
+          />
+          <div className="px-3.5 py-2.5 bg-[#1A120E] border-t border-amber-500/20 space-y-0.5">
+            <div className="text-[11px] font-semibold text-amber-200">
+              {pv.titleEn}
+            </div>
+            <div className="text-[11px] text-amber-300/90">
+              {pv.locationKn}
+            </div>
+            <div className="text-[11px] text-stone-300 leading-snug">
+              {pv.attrKn}
+            </div>
+          </div>
+        </div>
+      );
+    }
     const shaktipeethaStanzaData = [
       {
         titleKn:
@@ -3947,6 +4188,40 @@ const StanzaRightVisualInner: React.FC<StanzaRightVisualProps> = ({
               </div>
             </div>
           ))}
+        </div>
+      </div>
+    );
+  }
+
+  // 3B1. Sri Shanmukha / Subrahmanya Stotras (Final Tab #59): High-Resolution Sanctum Portraits per Stanza
+  if (mantraId === "sri-shanmukha-subrahmanya-stotram") {
+    const sv =
+      SHANMUKHA_STANZA_VISUALS[stanzaIndex] || SHANMUKHA_STANZA_VISUALS[0];
+    return (
+      <div className="w-full bg-[#1C1410] text-white overflow-hidden">
+        <div className="px-3.5 py-2 bg-[#241913] border-b border-amber-500/20 flex items-center justify-between gap-2">
+          <span className="text-xs font-bold text-amber-300 font-serif-sacred truncate">
+            {sv.titleKn}
+          </span>
+          <span className="text-[10px] px-2 py-0.5 rounded bg-[#9A3412] text-amber-100 font-semibold shrink-0">
+            {stanzaIndex < 8 ? `Part I · ${stanzaIndex + 1}/8` : `Part II · ${stanzaIndex - 7}/6`}
+          </span>
+        </div>
+        <StanzaCardImgBox
+          src={sv.img}
+          alt={sv.titleEn}
+          titleKn={sv.titleKn}
+          subtitleKn={sv.partKn}
+          variant="default"
+        />
+        <div className="px-3.5 py-2.5 bg-[#1A120E] border-t border-amber-500/20 space-y-0.5">
+          <div className="text-[11px] font-semibold text-amber-200">
+            {sv.titleEn}
+          </div>
+          <div className="text-[11px] text-amber-300/90">{sv.partKn}</div>
+          <div className="text-[11px] text-stone-300 leading-snug">
+            {sv.attrKn}
+          </div>
         </div>
       </div>
     );
@@ -6443,55 +6718,55 @@ const StanzaRightVisualInner: React.FC<StanzaRightVisualProps> = ({
         titleKn: "೧. ತ್ರಿದಳಂ ತ್ರಿಗುಣಾಕಾರಂ ತ್ರಿನೇತ್ರಂ ಚ ತ್ರಿಯಾಯುಧಮ್ — ಏಕಬಿಲ್ವಂ ಶಿವಾರ್ಪಣಮ್",
         titleEn: "1. Trifoliate Bilva Embodying Three Gunas, Three Eyes & Trishula",
         attrKn: "ಸತ್ತ್ವ-ರಜಸ್-ತಮಸ್ ತ್ರಿಗುಣ ಸ್ವರೂಪ, ತ್ರಿನೇತ್ರ ಮತ್ತು ತ್ರಿಯಾಯುಧ ಪ್ರತೀಕವಾದ ಪವಿತ್ರ ಬಿಲ್ವಪತ್ರೆಯನ್ನು ಶಿವನಿಗೆ ಸಮರ್ಪಿಸುವ ದರ್ಶನ",
-        img: SHIVA_MANASA_PORTRAITS_B64[0] || SHIVASHTAKAM_PORTRAITS_B64[8] || shivaImg,
+        img: BILVA_SHIVALINGA_CAROUSEL_B64[1] || BILVA_SHIVALINGA_CAROUSEL_B64[0] || shivaImg,
       },
       {
         titleKn: "೨. ತ್ರಿಶಾಖೈರ್ಬಿಲ್ವಪತ್ರೈಶ್ಚ ಹ್ಯಚ್ಛಿದ್ರೈಃ ಕೋಮಲೈಶ್ಶುಭೈಃ — ಶಿವಪೂಜಾ ದರ್ಶನ",
         titleEn: "2. Worshipping Shiva with Unbroken Tender Trifoliate Bilva Leaves",
         attrKn: "ರಂಧ್ರವಿಲ್ಲದ ಕೋಮಲ ಶುಭ ಬಿಲ್ವದಳಗಳಿಂದ ಭಕ್ತಿಪೂರ್ವಕವಾಗಿ ಶಿವಲಿಂಗಕ್ಕೆ ಪೂಜೆ ಸಲ್ಲಿಸುವ ದಿವ್ಯ ದೃಶ್ಯ",
-        img: SHIVASHTAKAM_PORTRAITS_B64[8] || DWADASHA_LINGA_PORTRAITS_B64[8] || shivaImg,
+        img: BILVA_SHIVALINGA_CAROUSEL_B64[0] || shivaImg,
       },
       {
         titleKn: "೩. ಅಖಂಡಬಿಲ್ವಪತ್ರೇಣ ಪೂಜಿತೇ ನಂದಿಕೇಶ್ವರೇ — ಸರ್ವಪಾಪ ಶುದ್ಧಿ",
         titleEn: "3. Worshipping Shiva with Nandikeshwara & Unbroken Bilva",
         attrKn: "ನಂದಿಕೇಶ್ವರ ಸನ್ನಿಹಿತನಾದ ಶಿವನನ್ನು ಅಖಂಡ ಬಿಲ್ವಪತ್ರೆಯಿಂದ ಪೂಜಿಸಿದಾಗ ಸಮಸ್ತ ಪಾಪಗಳಿಂದ ಚಿತ್ತಶುದ್ಧಿ ಪ್ರಾಪ್ತಿ",
-        img: SHIVASHTAKAM_PORTRAITS_B64[5] || shivaImg,
+        img: BILVA_SHIVALINGA_CAROUSEL_B64[2] || BILVA_SHIVALINGA_CAROUSEL_B64[0] || shivaImg,
       },
       {
         titleKn: "೪. ಸಾಲಗ್ರಾಮಶಿಲಾಮೇಕಾಂ ಜಾತು ವಿಪ್ರಾಯ — ಸೋಮಯಜ್ಞ ಮಹಾಪುಣ್ಯ ದರ್ಶನ",
         titleEn: "4. Merit of Saligrama Dana & Great Soma Sacrifice",
         attrKn: "ಸಾಲಗ್ರಾಮ ದಾನ ಮತ್ತು ಮಹಾ ಸೋಮಯಜ್ಞ ಫಲಕ್ಕಿಂತಲೂ ಮಿಗಿಲಾದ ಏಕಬಿಲ್ವ ಶಿವಲಿಂಗಾರ್ಪಣ ಮಹಾಪುಣ್ಯ",
-        img: TRYAMBAKESHWARA_LINGA_B64 || DWADASHA_LINGA_PORTRAITS_B64[8] || shivaImg,
+        img: BILVA_SHIVALINGA_CAROUSEL_B64[3] || BILVA_SHIVALINGA_CAROUSEL_B64[7] || shivaImg,
       },
       {
         titleKn: "೫. ದಂತಿಕೋಟಿಸಹಸ್ರಾಣಿ ವಾಜಪೇಯಶತಾನಿ ಚ — ಮಹಾಪುಣ್ಯ ಸದಾಶಿವಲಿಂಗ",
         titleEn: "5. Surpassing Ten Million Sacred Offerings & Sovereign Merits",
         attrKn: "ಸಾವಿರಾರು ಗಜದಾನ, ನೂರಾರು ವಾಜಪೇಯ ಯಾಗ ಹಾಗೂ ಕೋಟಿ ದಾನಗಳ ಪುಣ್ಯ ನೀಡುವ ಸುವರ್ಣಭೂಷಿತ ಶಿವಲಿಂಗ ಪೂಜೆ",
-        img: LINGASHTAKAM_STANZA_PORTRAITS_B64[3] || SHIVASHTAKAM_PORTRAITS_B64[2] || shivaImg,
+        img: BILVA_SHIVALINGA_CAROUSEL_B64[4] || BILVA_SHIVALINGA_CAROUSEL_B64[0] || shivaImg,
       },
       {
         titleKn: "೬. ಪಾರ್ವತ್ಯಾಸ್ಸ್ವೇದತೋತ್ಪನ್ನಂ ಮಹಾದೇವಸ್ಯ ಚ ಪ್ರಿಯಮ್ — ಬಿಲ್ವವೃಕ್ಷ ಉತ್ಪತ್ತಿ",
         titleEn: "6. Sacred Bilva Originating from Goddess Parvati's Devotion",
         attrKn: "ಜಗನ್ಮಾತೆ ಪಾರ್ವತೀದೇವಿಯ ತಪಸ್ಸಿನಿಂದ ಉದ್ಭವಿಸಿ ಮಹಾದೇವನಿಗೆ ಪರಮಪ್ರಿಯವಾದ ಪವಿತ್ರ ಬಿಲ್ವವೃಕ್ಷ ನಮಸ್ಕಾರ",
-        img: TRIDEVI_SHIVA_SHAKTI_B64 || MAHALAKSHMI_GOURI_PORTRAITS_B64.SHANKARA_VALLABHA_GOURI || shivaImg,
+        img: BILVA_SHIVALINGA_CAROUSEL_B64[5] || BILVA_SHIVALINGA_CAROUSEL_B64[0] || shivaImg,
       },
       {
         titleKn: "೭. ದರ್ಶನಂ ಬಿಲ್ವವೃಕ್ಷಸ್ಯ ಸ್ಪರ್ಶನಂ ಪಾಪನಾಶನಮ್ — ವೃಕ್ಷಮೂಲ ಶಿವ ದರ್ಶನ",
         titleEn: "7. Sight & Touch of Sacred Bilva Tree Destroying All Sins",
         attrKn: "ಪವಿತ್ರ ಬಿಲ್ವವೃಕ್ಷದ ದರ್ಶನ ಮತ್ತು ಸ್ಪರ್ಶನ ಮಾತ್ರದಿಂದಲೇ ಘೋರ ಪಾಪಗಳು ಭಸ್ಮವಾಗಿ ಶಿವಸಾನ್ನಿಧ್ಯ ಪ್ರಾಪ್ತಿ",
-        img: SHIVASHTAKAM_PORTRAITS_B64[3] || DWADASHA_LINGA_PORTRAITS_B64[8] || shivaImg,
+        img: BILVA_SHIVALINGA_CAROUSEL_B64[7] || BILVA_SHIVALINGA_CAROUSEL_B64[5] || shivaImg,
       },
       {
         titleKn: "೮. ಮೂಲತೋ ಬ್ರಹ್ಮರೂಪಾಯ ಮಧ್ಯತೋ ವಿಷ್ಣುರೂಪಿಣೇ — ಅಗ್ರತಶ್ಶಿವರೂಪಾಯ",
         titleEn: "8. Brahma at Base, Vishnu at Center & Shiva at Tip of Bilva",
         attrKn: "ಬಿಲ್ವಪತ್ರೆಯ ಬುಡದಲ್ಲಿ ಬ್ರಹ್ಮ, ಮಧ್ಯದಲ್ಲಿ ಮಹಾವಿಷ್ಣು ಹಾಗೂ ಅಗ್ರದಲ್ಲಿ ಪರಮಶಿವ ನೆಲೆಸಿರುವ ತ್ರಿಮೂರ್ತಿ ಐಕ್ಯ ದರ್ಶನ",
-        img: LINGASHTAKAM_STANZA_PORTRAITS_B64[0] || SHIVA_DWADASHA_NAMA_PORTRAITS_B64.SARVESHWARA || shivaImg,
+        img: BILVA_SHIVALINGA_CAROUSEL_B64[5] || BILVA_SHIVALINGA_CAROUSEL_B64[1] || shivaImg,
       },
       {
         titleKn: "೯. ಬಿಲ್ವಾಷ್ಟಕ ಮಿದಂ ಪುಣ್ಯಂ ಯಃ ಪಠೇಚ್ಛಿವಸನ್ನಿಧೌ — ಶಿವಲೋಕ ಪ್ರಾಪ್ತಿ",
         titleEn: "9. Phalashruti — Recitation in Shiva's Presence Grants Shivaloka",
         attrKn: "ಶಿವಸನ್ನಿಧಿಯಲ್ಲಿ ಬಿಲ್ವಾಷ್ಟಕ ಪಠಿಸುವ ಭಕ್ತರು ಸರ್ವಪಾಪ ಮುಕ್ತರಾಗಿ ಪರಮ ಶಿವಲೋಕ ಸಾಯುಜ್ಯ ಪಡೆಯುತ್ತಾರೆ",
-        img: LINGASHTAKAM_STANZA_PORTRAITS_B64[8] || DWADASHA_LINGA_PORTRAITS_B64[8] || shivaImg,
+        img: BILVA_SHIVALINGA_CAROUSEL_B64[6] || BILVA_SHIVALINGA_CAROUSEL_B64[7] || shivaImg,
       },
     ];
     const bs = bilvaStanzas[stanzaIndex] || bilvaStanzas[stanzaIndex % bilvaStanzas.length];
@@ -9315,15 +9590,15 @@ export const CustomMediaAdminModal: React.FC = () => {
                     <div className="text-xs font-semibold text-stone-700 dark:text-stone-300">
                       ಸೇರಿಸಲಾದ ಚಿತ್ರಗಳು ಮತ್ತು ವಿಡಿಯೋಗಳು / Added Media ({slotUploads.length}):
                     </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                      {slotUploads.map((item) => {
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {slotUploads.map((item, itemIdx) => {
                         const isItemVideo = isVideoMediaSrc(item.url);
                         return (
                           <div
                             key={item.id}
                             className="rounded-lg border border-stone-300 dark:border-stone-700 bg-[#140E0B] overflow-hidden flex flex-col"
                           >
-                            <div className="h-24 flex items-center justify-center p-1">
+                            <div className="h-28 flex items-center justify-center p-1.5">
                               {isItemVideo ? (
                                 <video
                                   src={item.url}
@@ -9340,19 +9615,80 @@ export const CustomMediaAdminModal: React.FC = () => {
                                 />
                               )}
                             </div>
-                            <div className="p-1.5 bg-[#1C1613] border-t border-stone-800 flex items-center justify-between gap-1">
-                              <span className="text-[10px] text-amber-200 truncate">
-                                {item.caption || (isItemVideo ? "Video" : "Custom Image")}
-                              </span>
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => handleRemoveImage(slotKey, item.id)}
-                                className="p-1 rounded bg-red-900/70 hover:bg-red-700 text-white cursor-pointer shrink-0"
-                                title="ತೆಗೆದುಹಾಕಿ / Remove"
-                              >
-                                <Trash2 className="w-3 h-3" />
-                              </button>
+                            <div className="p-2 bg-[#1C1613] border-t border-stone-800 space-y-1.5">
+                              <input
+                                type="text"
+                                defaultValue={item.caption || ""}
+                                placeholder={isItemVideo ? "Video caption..." : "Image caption..."}
+                                onBlur={async (e) => {
+                                  const nextCap = e.target.value.trim();
+                                  if (nextCap !== (item.caption || "")) {
+                                    await updateCustomMediaCaption({
+                                      slotKey,
+                                      imageId: item.id,
+                                      caption: nextCap,
+                                    });
+                                  }
+                                }}
+                                className="w-full px-2 py-1 text-[11px] rounded bg-stone-900 border border-stone-700 text-amber-100 placeholder:text-stone-500"
+                              />
+                              <div className="flex items-center justify-between gap-1">
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    disabled={isBusy || itemIdx === 0}
+                                    onClick={async () => {
+                                      setIsBusy(true);
+                                      try {
+                                        await reorderCustomMediaImage({
+                                          slotKey,
+                                          imageId: item.id,
+                                          direction: "left",
+                                        });
+                                      } finally {
+                                        setIsBusy(false);
+                                      }
+                                    }}
+                                    className="px-1.5 py-0.5 rounded bg-stone-800 hover:bg-stone-700 text-amber-200 disabled:opacity-35 cursor-pointer text-[11px]"
+                                    title="Move Left / Earlier"
+                                  >
+                                    ←
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy || itemIdx === slotUploads.length - 1}
+                                    onClick={async () => {
+                                      setIsBusy(true);
+                                      try {
+                                        await reorderCustomMediaImage({
+                                          slotKey,
+                                          imageId: item.id,
+                                          direction: "right",
+                                        });
+                                      } finally {
+                                        setIsBusy(false);
+                                      }
+                                    }}
+                                    className="px-1.5 py-0.5 rounded bg-stone-800 hover:bg-stone-700 text-amber-200 disabled:opacity-35 cursor-pointer text-[11px]"
+                                    title="Move Right / Later"
+                                  >
+                                    →
+                                  </button>
+                                  <span className="text-[10px] text-stone-400 font-mono ml-1">
+                                    #{itemIdx + 1}
+                                  </span>
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleRemoveImage(slotKey, item.id)}
+                                  className="px-2 py-0.5 rounded bg-red-900/80 hover:bg-red-700 text-white cursor-pointer text-[10px] inline-flex items-center gap-1"
+                                  title="ತೆಗೆದುಹಾಕಿ / Remove"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                  <span>Remove</span>
+                                </button>
+                              </div>
                             </div>
                           </div>
                         );
@@ -9369,25 +9705,54 @@ export const CustomMediaAdminModal: React.FC = () => {
   );
 };
 
+export interface BuiltInCarouselSlide {
+  src: string;
+  alt: string;
+  titleKn: string;
+  subtitleKn?: string;
+}
+
 export const SacredMediaCarouselSlot: React.FC<{
   slotKey: string;
   slotLabel: string;
   variant?: "hero" | "stanza";
   defaultCaptionKn?: string;
-  children: React.ReactNode;
-}> = ({ slotKey, slotLabel, variant = "stanza", defaultCaptionKn, children }) => {
+  hasBuiltInDefault?: boolean;
+  hideEmptyShell?: boolean;
+  builtInSlides?: BuiltInCarouselSlide[];
+  children?: React.ReactNode;
+}> = ({
+  slotKey,
+  slotLabel,
+  variant = "stanza",
+  defaultCaptionKn,
+  hasBuiltInDefault = true,
+  hideEmptyShell = false,
+  builtInSlides,
+  children,
+}) => {
   const { customMediaMap, hiddenDefaultSlots, isUnlocked } = useCustomMediaStore();
   const customSlides: CustomMediaItem[] = customMediaMap[slotKey] || [];
   const isDefaultHidden =
-    Boolean(hiddenDefaultSlots[slotKey]) &&
-    !(slotKey.startsWith("sankalpa-mantra__stanza__") && customSlides.length === 0);
-  const hasDefaultSlide = !isDefaultHidden;
-  const totalSlides = (hasDefaultSlide ? 1 : 0) + customSlides.length;
+    !hasBuiltInDefault ||
+    (Boolean(hiddenDefaultSlots[slotKey]) &&
+      !(slotKey.startsWith("sankalpa-mantra__stanza__") && customSlides.length === 0));
+  const hasDefaultSlide = hasBuiltInDefault && !isDefaultHidden;
+  const builtInCount = hasDefaultSlide
+    ? builtInSlides && builtInSlides.length > 0
+      ? builtInSlides.length
+      : 1
+    : 0;
+  const totalSlides = builtInCount + customSlides.length;
   const [slideIdx, setSlideIdx] = useState(0);
   const [isRemoving, setIsRemoving] = useState(false);
+  const [isEditingCaption, setIsEditingCaption] = useState(false);
+  const [captionDraft, setCaptionDraft] = useState("");
+  const touchStartXRef = useRef<number | null>(null);
 
   useEffect(() => {
     setSlideIdx(0);
+    setIsEditingCaption(false);
   }, [slotKey]);
 
   useEffect(() => {
@@ -9396,13 +9761,18 @@ export const SacredMediaCarouselSlot: React.FC<{
     } else if (totalSlides === 0 && slideIdx !== 0) {
       setSlideIdx(0);
     }
+    setIsEditingCaption(false);
   }, [totalSlides, slideIdx]);
 
-  const isViewingDefault = hasDefaultSlide && slideIdx === 0;
-  const activeCustom =
-    totalSlides > 0 && !isViewingDefault
-      ? customSlides[hasDefaultSlide ? slideIdx - 1 : slideIdx] || null
+  const isViewingDefault = hasDefaultSlide && slideIdx < builtInCount;
+  const activeBuiltInSlide =
+    isViewingDefault && builtInSlides && builtInSlides.length > 0
+      ? builtInSlides[slideIdx] || builtInSlides[0]
       : null;
+  const activeCustomIdx =
+    totalSlides > 0 && !isViewingDefault ? slideIdx - builtInCount : -1;
+  const activeCustom =
+    activeCustomIdx >= 0 ? customSlides[activeCustomIdx] || null : null;
   const customImgRef = useRef<HTMLImageElement | null>(null);
   const customVideoRef = useRef<HTMLVideoElement | null>(null);
   const isCustomVideo = Boolean(activeCustom && isVideoMediaSrc(activeCustom.url));
@@ -9410,16 +9780,24 @@ export const SacredMediaCarouselSlot: React.FC<{
     activeCustom && !isCustomVideo ? activeCustom.url : ""
   );
 
+  // If this optional header banner has no images and user is in public mode, hide it completely
+  if (hideEmptyShell && totalSlides === 0 && !isUnlocked) {
+    return null;
+  }
+
+  const stepSlide = (delta: number) => {
+    if (totalSlides <= 1) return;
+    setSlideIdx((prev) => (prev + delta + totalSlides) % totalSlides);
+  };
+
   const handlePrev = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (totalSlides <= 1) return;
-    setSlideIdx((prev) => (prev - 1 + totalSlides) % totalSlides);
+    stepSlide(-1);
   };
 
   const handleNext = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (totalSlides <= 1) return;
-    setSlideIdx((prev) => (prev + 1) % totalSlides);
+    stepSlide(1);
   };
 
   const handleDeleteCurrent = async (e: React.MouseEvent) => {
@@ -9428,6 +9806,49 @@ export const SacredMediaCarouselSlot: React.FC<{
     setIsRemoving(true);
     try {
       await deleteCustomMediaImage({ slotKey, imageId: activeCustom.id });
+    } finally {
+      setIsRemoving(false);
+    }
+  };
+
+  const handleReorderCurrent = async (
+    e: React.MouseEvent,
+    direction: "left" | "right"
+  ) => {
+    e.stopPropagation();
+    if (!activeCustom || isRemoving) return;
+    setIsRemoving(true);
+    try {
+      const res = await reorderCustomMediaImage({
+        slotKey,
+        imageId: activeCustom.id,
+        direction,
+      });
+      if (res.ok) {
+        const delta = direction === "left" ? -1 : 1;
+        const nextIdx = activeCustomIdx + delta;
+        if (nextIdx >= 0 && nextIdx < customSlides.length) {
+          setSlideIdx((hasDefaultSlide ? 1 : 0) + nextIdx);
+        }
+      }
+    } finally {
+      setIsRemoving(false);
+    }
+  };
+
+  const handleSaveInlineCaption = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!activeCustom || isRemoving) return;
+    setIsRemoving(true);
+    try {
+      const res = await updateCustomMediaCaption({
+        slotKey,
+        imageId: activeCustom.id,
+        caption: captionDraft,
+      });
+      if (res.ok) {
+        setIsEditingCaption(false);
+      }
     } finally {
       setIsRemoving(false);
     }
@@ -9447,49 +9868,141 @@ export const SacredMediaCarouselSlot: React.FC<{
     }
   };
 
+  const customZoomSlides: ZoomCarouselSlide[] = customSlides.map((c) => ({
+    src: c.url,
+    title: c.caption || slotLabel,
+    subtitle: defaultCaptionKn || slotLabel,
+  }));
+
+  const showBottomStrip = totalSlides > 1 || isUnlocked;
+
   return (
-    <div className="relative w-full bg-[#140E0B]">
+    <div
+      tabIndex={totalSlides > 1 ? 0 : undefined}
+      onKeyDown={(e) => {
+        if (totalSlides <= 1) return;
+        if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          stepSlide(-1);
+        } else if (e.key === "ArrowRight") {
+          e.preventDefault();
+          stepSlide(1);
+        }
+      }}
+      onTouchStart={(e) => {
+        if (totalSlides <= 1) return;
+        touchStartXRef.current = e.touches[0]?.clientX ?? null;
+      }}
+      onTouchEnd={(e) => {
+        if (totalSlides <= 1 || touchStartXRef.current === null) return;
+        const endX = e.changedTouches[0]?.clientX;
+        if (typeof endX === "number") {
+          const dx = endX - touchStartXRef.current;
+          if (Math.abs(dx) > 45) {
+            stepSlide(dx < 0 ? 1 : -1);
+          }
+        }
+        touchStartXRef.current = null;
+      }}
+      className="relative w-full bg-[#140E0B] focus:outline-none"
+    >
       {/* Active Slide Content */}
       {totalSlides === 0 ? (
-        <div className="w-full h-[200px] sm:h-[220px] flex flex-col items-center justify-center p-5 text-center gap-3 bg-[#140E0B] text-stone-300">
-          <p className="text-xs font-semibold text-amber-200">
-            ಮೂಲ ಚಿತ್ರವನ್ನು ತೆಗೆದುಹಾಕಲಾಗಿದೆ · Built-in image hidden for this stanza
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                openCustomMediaAdminModal(slotKey, slotLabel);
-              }}
-              className="px-3 py-1.5 rounded-lg bg-[#9A3412] hover:bg-[#7C2D12] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <ImagePlus className="w-3.5 h-3.5" />
-              <span>+ ಚಿತ್ರ / ವಿಡಿಯೋ ಸೇರಿಸಿ (Upload Replacement)</span>
-            </button>
-            {isUnlocked && (
+        isUnlocked ? (
+          <div className="w-full py-6 px-4 flex flex-col items-center justify-center text-center gap-2.5 bg-[#140E0B] text-stone-300 border border-dashed border-amber-500/35 rounded-xl">
+            <p className="text-xs font-semibold text-amber-200">
+              {hasBuiltInDefault
+                ? "ಮೂಲ ಚಿತ್ರವನ್ನು ತೆಗೆದುಹಾಕಲಾಗಿದೆ · Built-in image hidden for this slot"
+                : `${slotLabel} · No header images added yet`}
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2">
               <button
                 type="button"
-                disabled={isRemoving}
-                onClick={(e) => handleToggleDefaultHidden(e, false)}
-                className="px-3 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-amber-200 border border-amber-500/35 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openCustomMediaAdminModal(slotKey, slotLabel);
+                }}
+                className="px-3 py-1.5 rounded-lg bg-[#9A3412] hover:bg-[#7C2D12] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>ಮೂಲ ಚಿತ್ರ ಮರುಸ್ಥಾಪಿಸಿ (Restore Default)</span>
+                <ImagePlus className="w-3.5 h-3.5" />
+                <span>+ Add Image</span>
               </button>
-            )}
+              {hasBuiltInDefault && (
+                <button
+                  type="button"
+                  disabled={isRemoving}
+                  onClick={(e) => handleToggleDefaultHidden(e, false)}
+                  className="px-3 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-amber-200 border border-amber-500/35 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Restore Default</span>
+                </button>
+              )}
+            </div>
           </div>
-        </div>
-      ) : isViewingDefault || !activeCustom ? (
-        children
-      ) : (
-        <div className="w-full bg-[#140E0B] text-white overflow-hidden">
+        ) : null
+      ) : isViewingDefault && activeBuiltInSlide ? (
+        <div className="w-full bg-[#140E0B] text-white overflow-hidden transition-opacity duration-200">
           <div className="w-full relative flex items-center justify-center px-3 py-3 overflow-hidden">
             <div
               className={`w-full ${
                 variant === "hero"
-                  ? "h-[260px] sm:h-[340px] lg:h-[400px]"
-                  : "h-[230px] sm:h-[280px]"
+                  ? "h-[260px] sm:h-[340px] lg:h-[420px]"
+                  : "h-[230px] sm:h-[300px]"
+              } flex items-center justify-center overflow-hidden`}
+            >
+              <img
+                src={activeBuiltInSlide.src}
+                alt={activeBuiltInSlide.alt}
+                referrerPolicy="no-referrer"
+                decoding="async"
+                style={{ imageRendering: "high-quality" as React.CSSProperties["imageRendering"] }}
+                onClick={() => {
+                  const allZoomSlides: ZoomCarouselSlide[] = [
+                    ...(builtInSlides || []).map((b) => ({
+                      src: b.src,
+                      title: b.titleKn,
+                      subtitle: b.subtitleKn || slotLabel,
+                    })),
+                    ...customZoomSlides,
+                  ];
+                  openFullPageImageZoom(
+                    activeBuiltInSlide.src,
+                    activeBuiltInSlide.titleKn,
+                    activeBuiltInSlide.subtitleKn || slotLabel,
+                    undefined,
+                    null,
+                    allZoomSlides.length > 1 ? allZoomSlides : undefined,
+                    slideIdx
+                  );
+                }}
+                className="max-w-full max-h-full w-auto h-auto object-contain mx-auto block rounded cursor-zoom-in"
+              />
+            </div>
+          </div>
+          {(activeBuiltInSlide.titleKn || activeBuiltInSlide.subtitleKn) && (
+            <div className="px-4 py-2 bg-[#1A120E] border-t border-amber-500/20 text-center">
+              <div className="text-xs font-semibold text-amber-200 font-serif-sacred">
+                {activeBuiltInSlide.titleKn}
+              </div>
+              {activeBuiltInSlide.subtitleKn && (
+                <div className="text-[11px] text-stone-300 mt-0.5">
+                  {activeBuiltInSlide.subtitleKn}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      ) : isViewingDefault || !activeCustom ? (
+        <div className="transition-opacity duration-200">{children}</div>
+      ) : (
+        <div className="w-full bg-[#140E0B] text-white overflow-hidden transition-opacity duration-200">
+          <div className="w-full relative flex items-center justify-center px-3 py-3 overflow-hidden">
+            <div
+              className={`w-full ${
+                variant === "hero"
+                  ? "h-[260px] sm:h-[340px] lg:h-[420px]"
+                  : "h-[230px] sm:h-[300px]"
               } flex items-center justify-center overflow-hidden`}
             >
               {isCustomVideo ? (
@@ -9507,7 +10020,7 @@ export const SacredMediaCarouselSlot: React.FC<{
                   ref={customImgRef}
                   src={crispCustomSrc || activeCustom.url}
                   alt={activeCustom.caption || slotLabel}
-                  decoding="sync"
+                  decoding="async"
                   style={{ imageRendering: "high-quality" as React.CSSProperties["imageRendering"] }}
                   onClick={() =>
                     openFullPageImageZoom(
@@ -9515,7 +10028,9 @@ export const SacredMediaCarouselSlot: React.FC<{
                       activeCustom.caption || slotLabel,
                       defaultCaptionKn || slotLabel,
                       undefined,
-                      customImgRef.current
+                      customImgRef.current,
+                      customZoomSlides.length > 1 ? customZoomSlides : undefined,
+                      activeCustomIdx >= 0 ? activeCustomIdx : 0
                     )
                   }
                   className="max-w-full max-h-full w-auto h-auto object-contain mx-auto block rounded cursor-zoom-in"
@@ -9535,10 +10050,12 @@ export const SacredMediaCarouselSlot: React.FC<{
                     activeCustom.caption || slotLabel,
                     defaultCaptionKn || slotLabel,
                     undefined,
-                    isCustomVideo ? customVideoRef.current : customImgRef.current
+                    isCustomVideo ? customVideoRef.current : customImgRef.current,
+                    customZoomSlides.length > 1 ? customZoomSlides : undefined,
+                    activeCustomIdx >= 0 ? activeCustomIdx : 0
                   );
                 }}
-                title="Enlarge to 16:9 Screen Size"
+                title="Enlarge Image"
                 className="inline-flex items-center gap-1 px-2 py-1 rounded border text-[10px] font-semibold backdrop-blur-xs transition cursor-pointer bg-black/75 hover:bg-black/95 text-amber-200 border-amber-500/40"
               >
                 <ZoomIn className="w-3 h-3" />
@@ -9562,17 +10079,48 @@ export const SacredMediaCarouselSlot: React.FC<{
             </div>
           </div>
 
-          {activeCustom.caption && (
+          {activeCustom.caption && !isEditingCaption && (
             <div className="px-3.5 py-2 bg-[#1C1613] border-t border-amber-500/20 text-center">
               <p className="text-xs text-amber-200 font-medium">
                 {activeCustom.caption}
               </p>
             </div>
           )}
+
+          {isUnlocked && activeCustom && isEditingCaption && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="px-3 py-2 bg-[#1C1613] border-t border-amber-500/30 flex items-center gap-2"
+            >
+              <input
+                type="text"
+                value={captionDraft}
+                onChange={(e) => setCaptionDraft(e.target.value)}
+                placeholder="Enter caption..."
+                className="flex-1 min-w-0 px-2.5 py-1 text-xs rounded bg-stone-900 border border-amber-500/40 text-amber-100"
+              />
+              <button
+                type="button"
+                disabled={isRemoving}
+                onClick={handleSaveInlineCaption}
+                className="px-2.5 py-1 rounded bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Check className="w-3 h-3" />
+                <span>Save</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsEditingCaption(false)}
+                className="px-2 py-1 rounded bg-stone-700 hover:bg-stone-600 text-stone-200 text-xs cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
         </div>
       )}
 
-      {/* Multi-Media Carousel Controls (shown whenever 2+ slides exist) */}
+      {/* Multi-Media Carousel Controls (ONLY shown when 2+ slides exist) */}
       {totalSlides > 1 && (
         <>
           <div className="absolute top-3 left-3 z-20 px-2 py-0.5 rounded-md bg-black/75 border border-amber-500/40 text-[10px] font-mono font-bold text-amber-200 backdrop-blur-xs">
@@ -9582,112 +10130,137 @@ export const SacredMediaCarouselSlot: React.FC<{
             type="button"
             onClick={handlePrev}
             aria-label="Previous image slide"
-            className="absolute left-2.5 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-black/75 hover:bg-[#9A3412] text-amber-200 hover:text-white border border-amber-500/45 flex items-center justify-center shadow-md cursor-pointer transition-colors"
+            className="absolute left-2.5 top-1/2 -translate-y-1/2 z-20 w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-black/75 hover:bg-[#9A3412] text-amber-200 hover:text-white border border-amber-500/45 flex items-center justify-center shadow-md cursor-pointer transition-colors text-base font-bold"
           >
-            <ChevronLeft className="w-4 h-4" />
+            <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
           <button
             type="button"
             onClick={handleNext}
             aria-label="Next image slide"
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-black/75 hover:bg-[#9A3412] text-amber-200 hover:text-white border border-amber-500/45 flex items-center justify-center shadow-md cursor-pointer transition-colors"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 z-20 w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-black/75 hover:bg-[#9A3412] text-amber-200 hover:text-white border border-amber-500/45 flex items-center justify-center shadow-md cursor-pointer transition-colors text-base font-bold"
           >
-            <ChevronRight className="w-4 h-4" />
+            <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
         </>
       )}
 
-      {/* Subtle Bottom Strip: Carousel Dots + Direct Slot Add / Remove Media Buttons */}
-      <div className="bg-[#120C09] border-t border-amber-500/20 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {totalSlides > 1 ? (
-            <>
-              <span className="text-[10px] text-amber-300/90 font-semibold mr-1">
-                ಚಿತ್ರಗಳು ({totalSlides}):
-              </span>
-              {Array.from({ length: totalSlides }).map((_, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setSlideIdx(i);
-                  }}
-                  aria-label={`Slide ${i + 1}`}
-                  className={`h-2 rounded-full transition-all cursor-pointer ${
-                    i === slideIdx
-                      ? "w-5 bg-amber-400"
-                      : "w-2 bg-stone-600 hover:bg-amber-300/70"
-                  }`}
-                />
-              ))}
-            </>
-          ) : (
-            <span className="text-[10px] text-stone-400 truncate">
-              {slotLabel}
-            </span>
-          )}
-        </div>
+      {/* Bottom Strip: Dots (only when 2+ slides) + STRICT Admin-Only Controls (completely hidden in public view) */}
+      {showBottomStrip && (
+        <div className="bg-[#120C09] border-t border-amber-500/20 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {totalSlides > 1 && (
+              <>
+                {Array.from({ length: totalSlides }).map((_, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSlideIdx(i);
+                    }}
+                    aria-label={`Slide ${i + 1}`}
+                    className={`h-2 rounded-full transition-all cursor-pointer ${
+                      i === slideIdx
+                        ? "w-5 bg-amber-400"
+                        : "w-2 bg-stone-600 hover:bg-amber-300/70"
+                    }`}
+                  />
+                ))}
+                <span className="text-[10px] font-mono text-amber-300/90 ml-1">
+                  {slideIdx + 1} / {totalSlides}
+                </span>
+              </>
+            )}
+          </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 ml-auto">
-          {isUnlocked && hasDefaultSlide && isViewingDefault && (
-            <button
-              type="button"
-              disabled={isRemoving}
-              onClick={(e) => handleToggleDefaultHidden(e, true)}
-              className="px-2 py-0.5 rounded bg-red-900/80 hover:bg-red-700 text-white border border-red-400/40 text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-              title="ಈ ಮೂಲ ಚಿತ್ರವನ್ನು ತೆಗೆದುಹಾಕಿ / Hide built-in image"
-            >
-              <EyeOff className="w-3 h-3" />
-              <span>ಮೂಲ ಚಿತ್ರ ತೆಗೆಯಿರಿ</span>
-            </button>
+          {isUnlocked && (
+            <div className="flex flex-wrap items-center gap-1.5 ml-auto">
+              {activeCustom && (
+                <>
+                  <button
+                    type="button"
+                    disabled={isRemoving || activeCustomIdx <= 0}
+                    onClick={(e) => handleReorderCurrent(e, "left")}
+                    className="px-2 py-0.5 rounded bg-stone-800 hover:bg-stone-700 text-amber-200 border border-stone-600 text-[10px] font-semibold cursor-pointer disabled:opacity-35"
+                    title="Move Left / Earlier"
+                  >
+                    ← Move
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isRemoving || activeCustomIdx >= customSlides.length - 1}
+                    onClick={(e) => handleReorderCurrent(e, "right")}
+                    className="px-2 py-0.5 rounded bg-stone-800 hover:bg-stone-700 text-amber-200 border border-stone-600 text-[10px] font-semibold cursor-pointer disabled:opacity-35"
+                    title="Move Right / Later"
+                  >
+                    Move →
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setCaptionDraft(activeCustom.caption || "");
+                      setIsEditingCaption(true);
+                    }}
+                    className="px-2 py-0.5 rounded bg-stone-800 hover:bg-stone-700 text-amber-200 border border-stone-600 text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                    title="Edit Caption"
+                  >
+                    <Pencil className="w-3 h-3" />
+                    <span>Caption</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isRemoving}
+                    onClick={handleDeleteCurrent}
+                    className="px-2 py-0.5 rounded bg-red-900/85 hover:bg-red-700 text-white border border-red-400/40 text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    title="Remove Image"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    <span>Remove</span>
+                  </button>
+                </>
+              )}
+              {hasBuiltInDefault && hasDefaultSlide && isViewingDefault && (
+                <button
+                  type="button"
+                  disabled={isRemoving}
+                  onClick={(e) => handleToggleDefaultHidden(e, true)}
+                  className="px-2 py-0.5 rounded bg-red-900/80 hover:bg-red-700 text-white border border-red-400/40 text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  title="Hide built-in default image"
+                >
+                  <EyeOff className="w-3 h-3" />
+                  <span>Hide Default</span>
+                </button>
+              )}
+              {hasBuiltInDefault && isDefaultHidden && totalSlides > 0 && (
+                <button
+                  type="button"
+                  disabled={isRemoving}
+                  onClick={(e) => handleToggleDefaultHidden(e, false)}
+                  className="px-2 py-0.5 rounded bg-stone-800 hover:bg-stone-700 text-amber-200 border border-amber-500/35 text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  title="Restore built-in default image"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Restore Default</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openCustomMediaAdminModal(slotKey, slotLabel);
+                }}
+                className="px-2 py-0.5 rounded bg-[#9A3412] hover:bg-[#7C2D12] text-white border border-amber-400/50 text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                title="Add / manage images for this slot"
+              >
+                <ImagePlus className="w-3 h-3" />
+                <span>+ Add Image</span>
+              </button>
+            </div>
           )}
-          {isUnlocked && isDefaultHidden && totalSlides > 0 && (
-            <button
-              type="button"
-              disabled={isRemoving}
-              onClick={(e) => handleToggleDefaultHidden(e, false)}
-              className="px-2 py-0.5 rounded bg-stone-800 hover:bg-stone-700 text-amber-200 border border-amber-500/35 text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-              title="ಮೂಲ ಚಿತ್ರವನ್ನು ಮರುಸ್ಥಾಪಿಸಿ / Restore built-in image"
-            >
-              <RotateCcw className="w-3 h-3" />
-              <span>ಮೂಲ ಚಿತ್ರ ಮರುಸ್ಥಾಪಿಸಿ</span>
-            </button>
-          )}
-          {isUnlocked && activeCustom && (
-            <button
-              type="button"
-              disabled={isRemoving}
-              onClick={handleDeleteCurrent}
-              className="px-2 py-0.5 rounded bg-red-900/80 hover:bg-red-700 text-white border border-red-400/40 text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-              title="ಈ ಚಿತ್ರ/ವಿಡಿಯೋವನ್ನು ತೆಗೆದುಹಾಕಿ / Remove current upload"
-            >
-              <Trash2 className="w-3 h-3" />
-              <span>ತೆಗೆಯಿರಿ (Remove)</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              openCustomMediaAdminModal(slotKey, slotLabel);
-            }}
-            className="px-2 py-0.5 rounded bg-black/70 hover:bg-[#9A3412] text-amber-200 hover:text-white border border-amber-500/40 text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
-            title={
-              isUnlocked
-                ? "ಈ ಜಾಗಕ್ಕೆ ನೇರವಾಗಿ ಚಿತ್ರ/ವಿಡಿಯೋ ಸೇರಿಸಿ / Upload directly to this slot"
-                : "ಪಾಸ್‌ವರ್ಡ್ ನಮೂದಿಸಿ ಈ ಜಾಗಕ್ಕೆ ಚಿತ್ರ/ವಿಡಿಯೋ ಸೇರಿಸಿ / Unlock to add/remove"
-            }
-          >
-            <ImagePlus className="w-3 h-3" />
-            <span>
-              {isUnlocked
-                ? "+ ಚಿತ್ರ/ವಿಡಿಯೋ ಸೇರಿಸಿ (Add / Manage)"
-                : "🔒 + ಚಿತ್ರ/ವಿಡಿಯೋ ಸೇರಿಸಿ"}
-            </span>
-          </button>
         </div>
-      </div>
+      )}
     </div>
   );
 };

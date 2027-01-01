@@ -4,6 +4,7 @@ import path from "path";
 import fs from "fs";
 import crypto from "crypto";
 import zlib from "zlib";
+import { spawn } from "child_process";
 import { fileURLToPath } from "url";
 import { GoogleGenAI, Type, ThinkingLevel } from "@google/genai";
 
@@ -56,6 +57,8 @@ interface PersistedStore {
   customMantras: any[];
   customMediaMap: Record<string, CustomMediaItem[]>;
   hiddenDefaultSlots: Record<string, boolean>;
+  mantraOverrides: Record<string, any>;
+  tabAssignments: Record<string, string[]>;
 }
 
 function readPersistedStore(): PersistedStore {
@@ -85,12 +88,27 @@ function readPersistedStore(): PersistedStore {
         customMantras: Array.isArray(parsed.customMantras) ? parsed.customMantras : [],
         customMediaMap: rawCustomMedia,
         hiddenDefaultSlots: cleanHidden,
+        mantraOverrides:
+          parsed.mantraOverrides && typeof parsed.mantraOverrides === "object"
+            ? parsed.mantraOverrides
+            : {},
+        tabAssignments:
+          parsed.tabAssignments && typeof parsed.tabAssignments === "object"
+            ? parsed.tabAssignments
+            : {},
       };
     }
   } catch (err) {
     console.error("Error reading mantras-store.json:", err);
   }
-  return { audioMap: {}, customMantras: [], customMediaMap: {}, hiddenDefaultSlots: {} };
+  return {
+    audioMap: {},
+    customMantras: [],
+    customMediaMap: {},
+    hiddenDefaultSlots: {},
+    mantraOverrides: {},
+    tabAssignments: {},
+  };
 }
 
 function writePersistedStore(store: PersistedStore) {
@@ -338,32 +356,193 @@ app.use(
     },
   })
 );
-const sendEmbedPack = (fileName: string) => (req: express.Request, res: express.Response) => {
+interface EmbedPackCacheEntry {
+  mtimeMs: number;
+  size: number;
+  etag: string;
+  gzipBuf: Buffer;
+}
+const embedPackCache = new Map<string, EmbedPackCacheEntry>();
+const embedPackInFlight = new Map<string, Promise<EmbedPackCacheEntry>>();
+
+const loadEmbedPackGzip = (fileName: string, packPath: string, stat: fs.Stats): Promise<EmbedPackCacheEntry> => {
+  const etag = `W/"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`;
+  const cached = embedPackCache.get(fileName);
+  if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+    return Promise.resolve(cached);
+  }
+  const existing = embedPackInFlight.get(fileName);
+  if (existing) {
+    return existing;
+  }
+  const job = fs.promises
+    .readFile(packPath)
+    .then(
+      (rawBuf) =>
+        new Promise<Buffer>((resolve, reject) => {
+          zlib.gzip(rawBuf, { level: 1 }, (err, compressed) => {
+            if (err) reject(err);
+            else resolve(compressed);
+          });
+        })
+    )
+    .then((gzipBuf) => {
+      const entry: EmbedPackCacheEntry = {
+        mtimeMs: stat.mtimeMs,
+        size: stat.size,
+        etag,
+        gzipBuf,
+      };
+      embedPackCache.set(fileName, entry);
+      embedPackInFlight.delete(fileName);
+      return entry;
+    })
+    .catch((err) => {
+      embedPackInFlight.delete(fileName);
+      throw err;
+    });
+  embedPackInFlight.set(fileName, job);
+  return job;
+};
+
+const sendEmbedPack = (fileName: string) => async (req: express.Request, res: express.Response) => {
   const packPath = path.join(__dirname, "public", fileName);
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Cache-Control", "public, max-age=604800");
   res.setHeader("Content-Type", "application/json; charset=utf-8");
-  if (!fs.existsSync(packPath)) {
-    res.json({});
-    return;
-  }
-  const acceptEncoding = String(req.headers["accept-encoding"] || "");
-  if (acceptEncoding.includes("gzip")) {
-    res.setHeader("Content-Encoding", "gzip");
-    res.setHeader("Vary", "Accept-Encoding");
-    const fileStream = fs.createReadStream(packPath);
-    const gzipStream = zlib.createGzip({ level: 1 });
-    fileStream.on("error", () => { if (!res.headersSent) res.status(500).end(); else res.destroy(); });
-    gzipStream.on("error", () => { if (!res.headersSent) res.status(500).end(); else res.destroy(); });
-    fileStream.pipe(gzipStream).pipe(res);
-  } else {
-    res.sendFile(packPath);
+  res.setHeader("Vary", "Accept-Encoding");
+  try {
+    const stat = await fs.promises.stat(packPath);
+    const etag = `W/"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`;
+    res.setHeader("ETag", etag);
+    const ifNoneMatch = req.headers["if-none-match"];
+    if (ifNoneMatch && (ifNoneMatch === etag || String(ifNoneMatch).split(",").map((s) => s.trim()).includes(etag))) {
+      res.status(304).end();
+      return;
+    }
+    const acceptEncoding = String(req.headers["accept-encoding"] || "");
+    if (acceptEncoding.includes("gzip")) {
+      const entry = await loadEmbedPackGzip(fileName, packPath, stat);
+      res.setHeader("Content-Encoding", "gzip");
+      res.setHeader("Content-Length", String(entry.gzipBuf.length));
+      res.end(entry.gzipBuf);
+    } else {
+      res.sendFile(packPath);
+    }
+  } catch (err: any) {
+    if (err?.code === "ENOENT") {
+      res.json({});
+      return;
+    }
+    console.error(`Error serving embed pack ${fileName}:`, err);
+    if (!res.headersSent) res.status(500).json({ error: "Failed to load media pack" });
+    else res.destroy();
   }
 };
 app.get("/hcmm-embed-images-1.json", sendEmbedPack("hcmm-embed-images-1.json"));
 app.get("/hcmm-embed-images-2.json", sendEmbedPack("hcmm-embed-images-2.json"));
 app.get("/hcmm-embed-images-3.json", sendEmbedPack("hcmm-embed-images-3.json"));
 app.get("/hcmm-embed-videos.json", sendEmbedPack("hcmm-embed-videos.json"));
+
+const MEDIA_ZIP_PATH = "/tmp/nitya-pathana-media-v52.zip";
+let mediaZipCacheSig = "";
+let mediaZipInFlight: Promise<string> | null = null;
+
+const buildMediaZipIfNeeded = async (): Promise<string> => {
+  const packNames = [
+    "hcmm-embed-images-1.json",
+    "hcmm-embed-images-2.json",
+    "hcmm-embed-images-3.json",
+    "hcmm-embed-videos.json",
+  ];
+  const packPaths = packNames.map((n) => path.join(__dirname, "public", n));
+  const stats = await Promise.all(packPaths.map((p) => fs.promises.stat(p)));
+  const sig = stats.map((s) => `${s.size}:${Math.floor(s.mtimeMs)}`).join("|");
+  if (mediaZipCacheSig === sig && fs.existsSync(MEDIA_ZIP_PATH)) {
+    return MEDIA_ZIP_PATH;
+  }
+  if (mediaZipInFlight) return mediaZipInFlight;
+
+  const pyScript = `
+import base64, json, os, sys, zipfile
+out_path = sys.argv[1]
+pack_paths = sys.argv[2:]
+tmp_path = out_path + ".tmp"
+written = 0
+with zipfile.ZipFile(tmp_path, "w", compression=zipfile.ZIP_STORED) as zf:
+    zf.writestr(
+        "UPLOAD_INSTRUCTIONS.txt",
+        "Nitya Pathana Media Pack (352 crisp HD WebP images + 3 HD MP4 videos, ~29 MB)\\n\\n"
+        "1. Unzip this archive.\\n"
+        "2. Upload both folders (deity-art/ and assets/) into a folder on your website domain,\\n"
+        "   for example: https://www.himanthacmm.com/nitya-media/\\n"
+        "   (keeping the exact filenames and subfolders untouched).\\n"
+        "3. Back in the HIMANTH Portal inside Nitya Pathana, enter that folder URL,\\n"
+        "   click Copy Fast Hosted HTML (~500 KB), and paste it into your website HTML box.\\n"
+    )
+    for pp in pack_paths:
+        with open(pp, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        for key, uri in data.items():
+            if not isinstance(key, str) or not isinstance(uri, str):
+                continue
+            rel = key.lstrip("/")
+            if ".." in rel.split("/") or not (rel.startswith("deity-art/") or rel.startswith("assets/aistudio/")):
+                continue
+            comma = uri.find(",")
+            if comma < 0:
+                continue
+            raw = base64.b64decode(uri[comma + 1:])
+            zf.writestr(rel, raw)
+            written += 1
+os.replace(tmp_path, out_path)
+print(written)
+`;
+
+  mediaZipInFlight = new Promise<string>((resolve, reject) => {
+    const child = spawn("python3", ["-c", pyScript, MEDIA_ZIP_PATH, ...packPaths], {
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stderr = "";
+    child.stderr.on("data", (chunk) => {
+      stderr += String(chunk);
+    });
+    child.on("error", (err) => {
+      mediaZipInFlight = null;
+      reject(err);
+    });
+    child.on("close", (code) => {
+      mediaZipInFlight = null;
+      if (code === 0 && fs.existsSync(MEDIA_ZIP_PATH)) {
+        mediaZipCacheSig = sig;
+        resolve(MEDIA_ZIP_PATH);
+      } else {
+        reject(new Error(`Media zip generation failed (${code}): ${stderr.slice(0, 300)}`));
+      }
+    });
+  });
+
+  return mediaZipInFlight;
+};
+
+// GET /api/download-media-zip — downloads all 352 optimized WebP images + 3 MP4 videos (~29 MB) for domain hosting
+app.get("/api/download-media-zip", async (req, res) => {
+  applyExplicitOriginCors(req, res);
+  try {
+    const zipPath = await buildMediaZipIfNeeded();
+    const stat = await fs.promises.stat(zipPath);
+    res.setHeader("Content-Type", "application/zip");
+    res.setHeader("Content-Disposition", 'attachment; filename="nitya-pathana-media.zip"');
+    res.setHeader("Content-Length", String(stat.size));
+    res.setHeader("Cache-Control", "private, max-age=3600");
+    fs.createReadStream(zipPath).pipe(res);
+  } catch (err) {
+    console.error("Error generating media zip:", err);
+    if (!res.headersSent) {
+      res.status(500).json({ error: "Failed to build media zip archive" });
+    }
+  }
+});
 
 // POST /api/admin/unlock — verifies passcode/live token & issues signed HMAC Bearer token
 app.options("/api/admin/unlock", (req, res) => {
@@ -643,6 +822,182 @@ app.post("/api/default-media-visibility", (req, res) => {
   }
 });
 
+// OPTIONS & POST /api/custom-media/reorder — password-protected carousel reorder
+app.options("/api/custom-media/reorder", (req, res) => {
+  applyExplicitOriginCors(req, res);
+  res.status(204).end();
+});
+app.post("/api/custom-media/reorder", (req, res) => {
+  applyExplicitOriginCors(req, res);
+  if (!verifyAdminBearerToken(req.headers.authorization)) {
+    res.status(401).json({ error: "Admin password unlock required" });
+    return;
+  }
+  try {
+    const { slotKey, imageId, direction } = req.body || {};
+    if (
+      typeof slotKey !== "string" ||
+      !VALID_SLOT_KEY_RE.test(slotKey) ||
+      typeof imageId !== "string" ||
+      !/^[a-f0-9-]{8,64}$/i.test(imageId) ||
+      (direction !== "left" && direction !== "right")
+    ) {
+      res.status(400).json({ error: "Valid slotKey, imageId, and direction required" });
+      return;
+    }
+    const store = readPersistedStore();
+    const list = Array.isArray(store.customMediaMap[slotKey])
+      ? [...store.customMediaMap[slotKey]]
+      : [];
+    const idx = list.findIndex((item) => item.id === imageId);
+    if (idx === -1) {
+      res.status(404).json({ error: "Media item not found" });
+      return;
+    }
+    const targetIdx = direction === "left" ? idx - 1 : idx + 1;
+    if (targetIdx >= 0 && targetIdx < list.length) {
+      const tmp = list[idx];
+      list[idx] = list[targetIdx];
+      list[targetIdx] = tmp;
+      store.customMediaMap[slotKey] = list;
+      writePersistedStore(store);
+    }
+    res.json({
+      success: true,
+      slotKey,
+      customMediaMap: store.customMediaMap,
+      hiddenDefaultSlots: store.hiddenDefaultSlots,
+    });
+  } catch (err) {
+    console.error("Error in POST /api/custom-media/reorder:", err);
+    res.status(500).json({ error: "Failed to reorder media" });
+  }
+});
+
+// OPTIONS & POST /api/custom-media/caption — password-protected caption update
+app.options("/api/custom-media/caption", (req, res) => {
+  applyExplicitOriginCors(req, res);
+  res.status(204).end();
+});
+app.post("/api/custom-media/caption", (req, res) => {
+  applyExplicitOriginCors(req, res);
+  if (!verifyAdminBearerToken(req.headers.authorization)) {
+    res.status(401).json({ error: "Admin password unlock required" });
+    return;
+  }
+  try {
+    const { slotKey, imageId, caption } = req.body || {};
+    if (
+      typeof slotKey !== "string" ||
+      !VALID_SLOT_KEY_RE.test(slotKey) ||
+      typeof imageId !== "string" ||
+      !/^[a-f0-9-]{8,64}$/i.test(imageId)
+    ) {
+      res.status(400).json({ error: "Valid slotKey and imageId required" });
+      return;
+    }
+    const store = readPersistedStore();
+    const list = Array.isArray(store.customMediaMap[slotKey])
+      ? [...store.customMediaMap[slotKey]]
+      : [];
+    const idx = list.findIndex((item) => item.id === imageId);
+    if (idx === -1) {
+      res.status(404).json({ error: "Media item not found" });
+      return;
+    }
+    const cleanCaption =
+      typeof caption === "string" ? caption.trim().slice(0, 240) : "";
+    const updated = { ...list[idx] };
+    if (cleanCaption) updated.caption = cleanCaption;
+    else delete updated.caption;
+    list[idx] = updated;
+    store.customMediaMap[slotKey] = list;
+    writePersistedStore(store);
+    res.json({
+      success: true,
+      slotKey,
+      customMediaMap: store.customMediaMap,
+      hiddenDefaultSlots: store.hiddenDefaultSlots,
+    });
+  } catch (err) {
+    console.error("Error in POST /api/custom-media/caption:", err);
+    res.status(500).json({ error: "Failed to update caption" });
+  }
+});
+
+// OPTIONS & POST /api/mantras-override — password-protected mantra edit override
+app.options("/api/mantras-override", (req, res) => {
+  applyExplicitOriginCors(req, res);
+  res.status(204).end();
+});
+app.post("/api/mantras-override", (req, res) => {
+  applyExplicitOriginCors(req, res);
+  if (!verifyAdminBearerToken(req.headers.authorization)) {
+    res.status(401).json({ error: "Admin password unlock required" });
+    return;
+  }
+  try {
+    const { mantraId, override } = req.body || {};
+    if (typeof mantraId !== "string" || !/^[a-z0-9_-]{2,80}$/i.test(mantraId)) {
+      res.status(400).json({ error: "Valid mantraId required" });
+      return;
+    }
+    const store = readPersistedStore();
+    if (override === null) {
+      delete store.mantraOverrides[mantraId];
+    } else if (override && typeof override === "object") {
+      store.mantraOverrides[mantraId] = override;
+    } else {
+      res.status(400).json({ error: "Override object or null required" });
+      return;
+    }
+    writePersistedStore(store);
+    res.json({
+      success: true,
+      mantraId,
+      mantraOverrides: store.mantraOverrides,
+    });
+  } catch (err) {
+    console.error("Error in POST /api/mantras-override:", err);
+    res.status(500).json({ error: "Failed to save mantra override" });
+  }
+});
+
+// OPTIONS & POST /api/tab-assignments — password-protected Main Tab -> Sub-Tab mapping
+app.options("/api/tab-assignments", (req, res) => {
+  applyExplicitOriginCors(req, res);
+  res.status(204).end();
+});
+app.post("/api/tab-assignments", (req, res) => {
+  applyExplicitOriginCors(req, res);
+  if (!verifyAdminBearerToken(req.headers.authorization)) {
+    res.status(401).json({ error: "Admin password unlock required" });
+    return;
+  }
+  try {
+    const { tabAssignments } = req.body || {};
+    if (!tabAssignments || typeof tabAssignments !== "object" || Array.isArray(tabAssignments)) {
+      res.status(400).json({ error: "Valid tabAssignments object required" });
+      return;
+    }
+    const clean: Record<string, string[]> = {};
+    for (const [k, v] of Object.entries(tabAssignments)) {
+      if (!/^[a-z0-9_-]{2,64}$/i.test(k) || !Array.isArray(v)) continue;
+      clean[k] = v.filter((id): id is string => typeof id === "string" && id.length <= 100);
+    }
+    const store = readPersistedStore();
+    store.tabAssignments = clean;
+    writePersistedStore(store);
+    res.json({
+      success: true,
+      tabAssignments: store.tabAssignments,
+    });
+  } catch (err) {
+    console.error("Error in POST /api/tab-assignments:", err);
+    res.status(500).json({ error: "Failed to save tab assignments" });
+  }
+});
+
 function getGenAIClient() {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
@@ -656,6 +1011,26 @@ function getGenAIClient() {
       },
     },
   });
+}
+
+let cachedTtsAi: GoogleGenAI | null = null;
+function getTtsGenAIClient() {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    throw new Error("GEMINI_API_KEY is not configured on the server.");
+  }
+  if (!cachedTtsAi) {
+    cachedTtsAi = new GoogleGenAI({
+      apiKey,
+      apiVersion: "v1beta",
+      httpOptions: {
+        headers: {
+          "User-Agent": "aistudio-build",
+        },
+      },
+    });
+  }
+  return cachedTtsAi;
 }
 
 // GET /api/mantras-state
@@ -676,6 +1051,8 @@ app.get("/api/mantras-state", (_req, res) => {
     customMantras: store.customMantras,
     customMediaMap: store.customMediaMap,
     hiddenDefaultSlots: store.hiddenDefaultSlots,
+    mantraOverrides: store.mantraOverrides,
+    tabAssignments: store.tabAssignments,
     serverAudioFiles: availableFiles,
   });
 });
@@ -936,10 +1313,10 @@ app.post("/api/gemini/tts", async (req, res) => {
       return;
     }
 
-    const ai = getGenAIClient();
+    const ttsAi = getTtsGenAIClient();
     const trimmedText = text.slice(0, 1800);
 
-    const response = await ai.models.generateContent({
+    const response = await ttsAi.models.generateContent({
       model: "gemini-3.8-flash-lite-tts",
       contents: [
         {

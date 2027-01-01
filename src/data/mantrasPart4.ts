@@ -4,6 +4,7 @@ import {
   DASHA_MAHAVIDYA_TEN_BASE64 as dashaMahavidyaTenImg,
   ASHTABHAIRAVA_EIGHT_FORMS_BASE64 as ashtabhairavaEightFormsImg,
 } from "./embeddedImagesBase64";
+import { ASHTADASHA_18_INDIVIDUAL_STANZAS } from "./ashtadashaShaktipeethaData";
 
 export const MANTRAS_PART_4: MantraItem[] = [
   {
@@ -521,8 +522,8 @@ export const MANTRAS_PART_4: MantraItem[] = [
     titleKn: "ಅಷ್ಟಾದಶ ಶಕ್ತಿಪೀಠ ಸ್ತೋತ್ರ",
     titleSa: "अष्टादश शक्तिपीठ स्तोत्रम्",
     titleEn: "Ashtadasha Shaktipeetha Stotram",
-    authorOrSourceKn: "ಶ್ರೀ ಆದಿ ಶಂಕರಾಚಾರ್ಯ ವಿರಚಿತ (೬ ಶ್ಲೋಕಗಳು)",
-    authorOrSourceEn: "Composed by Sri Adi Shankaracharya · 18 Sacred Shakti Peethas",
+    authorOrSourceKn: "ಶ್ರೀ ಆದಿ ಶಂಕರಾಚಾರ್ಯ ವಿರಚಿತ (೬ ಶ್ಲೋಕಗಳು) + ೧೮ ಶಕ್ತಿಪೀಠಗಳ ಪ್ರತ್ಯೇಕ ಮಂತ್ರಗಳು, ಅರ್ಥ, ಫಲಶ್ರುತಿ ಮತ್ತು ದಿವ್ಯ ಚಿತ್ರಗಳು",
+    authorOrSourceEn: "Composed by Sri Adi Shankaracharya (6 Verses) + All 18 Individual Shakti Peetha Mantras, Meanings, Phala & Temple Portraits",
     stanzas: [
       {
         headingKn: "ಶ್ಲೋಕ ೧ · ಶ್ರೀ ಶಂಕರೀ (ಲಂಕಾ), ಶ್ರೀ ಕಾಮಾಕ್ಷೀ (ಕಾಂಚೀಪುರ), ಶ್ರೀ ಶೃಂಖಳಾ (ಪ್ರದ್ಯುಮ್ನ) ಮತ್ತು ಶ್ರೀ ಚಾಮುಂಡೇಶ್ವರೀ (ಮೈಸೂರು)",
@@ -566,6 +567,7 @@ export const MANTRAS_PART_4: MantraItem[] = [
         meaningKn: `೬. ಈ ಅಷ್ಟಾದಶ ಶಕ್ತಿಪೀಠ ಸ್ತೋತ್ರವನ್ನು ಪ್ರತಿದಿನ ಸಂಧ್ಯಾಕಾಲದಲ್ಲಿ ಭಕ್ತಿಯಿಂದ ಪಠಿಸುವುದರಿಂದ ಸಮಸ್ತ ಶತ್ರುಬಾಧೆಗಳು ನಾಶವಾಗುತ್ತವೆ, ಸರ್ವರೋಗಗಳು ಗುಣವಾಗುತ್ತವೆ ಮತ್ತು ಸಕಲ ಸಂಪತ್ತು, ಆರೋಗ್ಯ ಹಾಗೂ ಶುಭಗಳು ನಿರಂತರವಾಗಿ ಲಭಿಸುತ್ತವೆ.`,
         meaningEn: `6. Reciting this hymn of the 18 Maha Shakti Peethas daily at twilight destroys all hostile forces, heals ailments, and bestows auspicious abundance and divine protection.`,
       },
+      ...ASHTADASHA_18_INDIVIDUAL_STANZAS,
     ],
     kannadaText: `ಲಂಕಾಯಾಂ ಶಂಕರೀದೇವೀ ಕಾಮಾಕ್ಷೀ ಕಾಂಚಿಕಾಪುರೇ |
 ಪ್ರದ್ಯುಮ್ನೇ ಶೃಂಖಳಾದೇವೀ ಚಾಮುಂಡೀ ಕ್ರೌಂಚಪಟ್ಟಣೇ || ೧ ||
@@ -583,7 +585,7 @@ export const MANTRAS_PART_4: MantraItem[] = [
 ಅಷ್ಟಾ ದಶ ಸುಪೀಠಾನಿ ಯೋಗಿನಾಮಪಿ ದುರ್ಲಭಂ || ೫ ||
 
 ಸಂಧ್ಯಾಕಾಲೇ ಪಠೇನ್ನಿತ್ಯಂ ಸರವಶತ್ರು ವಿನಾಶನಮ್ |
-ಸರ್ವರೋಗಹರಂ ದಿವ್ಯಂ ಸರವಸಂಪತ್ಕರಂ ಶೂಭಂ || ೬ ||`,
+ಸರ್ವರೋಗಹರಂ ದಿವ್ಯಂ ಸರವಸಂಪತ್ಕರಂ ಶೂಭಂ || ೬ ||` + "\n\n【೧೮ ಮಹಾ ಶಕ್ತಿಪೀಠಗಳ ಪ್ರತ್ಯೇಕ ಮಂತ್ರಗಳು】\n\n" + ASHTADASHA_18_INDIVIDUAL_STANZAS.map((s) => s.verseKn).join("\n\n"),
     meaningKn: `ಲಂಕೆಯ ಶಂಕರೀಯಿಂದ ಕಾಶ್ಮೀರದ ಶಾರದಾ ಸರಸ್ವತಿಯವರೆಗಿನ ೧೮ ಮಹಾ ಶಕ್ತಿಪೀಠಗಳ ಸ್ಮರಣೆ ಮತ್ತು ಫಲಶ್ರುತಿ.`,
     meaningEn: `Remembrance of the 18 sacred Maha Shaktipeethas from Shankari in Lanka and Chamundeshwari in Mysuru to Saraswati in Kashmir.`,
     meaningHi: `लंका की शंकरी देवी और मैसूर की चामुंडेश्वरी से लेकर कश्मीर की शारदा सरस्वती तक १८ महाशक्तिपीठों का स्तोत्र।`,

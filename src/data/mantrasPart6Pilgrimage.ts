@@ -1,6 +1,217 @@
 import { MantraItem } from "./mantrasData";
 import { YOGINI_64_STANZAS, YOGINI_64_KANNADA_TEXT } from "./yogini64Data";
 
+const SHAKTIPEETHA_52_PHALA: Record<number, { kn: string; en: string }> = {
+  1: {
+    kn: "ಬ್ರಹ್ಮರಂಧ್ರ ಜಾಗೃತಿ, ತಲೆ-ಮಾನಸಿಕ ವ್ಯಾಧಿ ಶಮನ, ಪೂರ್ವಜನ್ಮದ ದುರಿತ ನಿವಾರಣೆ ಮತ್ತು ನಿರ್ಭಯ ರಕ್ಷಣೆ ಲಭಿಸುತ್ತದೆ.",
+    en: "Awakens higher crown consciousness, relieves mental distress, dissolves past karmic stains, and grants fearless protection.",
+  },
+  2: {
+    kn: "ದಿವ್ಯದೃಷ್ಟಿ, ನೇತ್ರಾರೋಗ್ಯ, ಶತ್ರುಬಾಧೆ ನಿವಾರಣೆ ಮತ್ತು ಅಸತ್ಯ-ಅನ್ಯಾಯದ ಮೇಲೆ ನಿಶ್ಚಿತ ವಿಜಯ ಪ್ರಾಪ್ತಿಯಾಗುತ್ತದೆ.",
+    en: "Blesses eyesight and inner discernment, removes adversity, and grants decisive triumph over negative forces.",
+  },
+  3: {
+    kn: "ಪ್ರಾಣಶಕ್ತಿ ವೃದ್ಧಿ, ಶ್ವಾಸಕೋಶ-ಆರೋಗ್ಯ ಬಲ, ಜೀವನದಲ್ಲಿ ಸುಗಂಧದಂತಹ ಕೀರ್ತಿ ಮತ್ತು ಅಖಂಡ ಸೌಭಾಗ್ಯ ಲಭಿಸುತ್ತದೆ.",
+    en: "Strengthens vital breath and respiratory wellbeing while attracting good reputation and enduring fortune.",
+  },
+  4: {
+    kn: "ವಾಕ್ಶುದ್ಧಿ, ಕಂಠಾರೋಗ್ಯ, ಮೋಹ-ಮಾಯಾ ನಿವಾರಣೆ ಮತ್ತು ಶಿವ-ಶಕ್ತಿ ಐಕ್ಯದ ಪರಮ ಮೋಕ್ಷ ಅನುಗ್ರಹ ಲಭಿಸುತ್ತದೆ.",
+    en: "Purifies speech and throat vitality, lifts worldly illusions, and guides the devotee toward supreme liberation.",
+  },
+  5: {
+    kn: "ವಾಕ್ಸಿದ್ಧಿ, ಅಸಾಧ್ಯ ಕಾರ್ಯಗಳ ಸಿದ್ಧಿ, ಪಾಪದಹನ ಮತ್ತು ಅಗ್ನಿಜ್ವಾಲೆಯಂತಹ ದಿವ್ಯ ತೇಜಸ್ಸು ಪ್ರಾಪ್ತಿಯಾಗುತ್ತದೆ.",
+    en: "Confers potent truthful speech (Vak-Siddhi), fulfillment of cherished vows, purification, and radiant energy.",
+  },
+  6: {
+    kn: "ಮಾತೃವಾತ್ಸಲ್ಯ, ಕುಟುಂಬ ಪೋಷಣೆ, ಸಂತಾನ ಕ್ಷೇಮ ಮತ್ತು ಭಯಮುಕ್ತ ಶಾಂತಿ-ಸಮೃದ್ಧಿ ಲಭಿಸುತ್ತದೆ.",
+    en: "Bestows nurturing maternal grace, family wellbeing, protection of children, and steady household prosperity.",
+  },
+  7: {
+    kn: "ಹೃದಯಾರೋಗ್ಯ, ದೀರ್ಘಕಾಲದ ವ್ಯಾಧಿ ನಿವಾರಣೆ, ಭಾವನಾತ್ಮಕ ಶುದ್ಧತೆ ಮತ್ತು ಜೀವನ ಸಂಗ್ರಾಮದಲ್ಲಿ ವಿಜಯ ಲಭಿಸುತ್ತದೆ.",
+    en: "Promotes heart health, recovery from stubborn ailments, emotional purity, and victory over hardship.",
+  },
+  8: {
+    kn: "ಸಾಧನಾ ಸ್ಥಿರತೆ, ಯೋಗಸಿದ್ಧಿ, ಚಲನಶಕ್ತಿ-ಆರೋಗ್ಯ ಬಲ ಮತ್ತು ಕಠಿಣ ಅಡ್ಡಿಗಳನ್ನು ದಾಟುವ ಆತ್ಮಬಲ ಪ್ರಾಪ್ತಿಯಾಗುತ್ತದೆ.",
+    en: "Grants steady yogic progress, strong physical mobility, and deep spiritual resilience through life's trials.",
+  },
+  9: {
+    kn: "ಸಕಲ ಕರ್ಮಸಿದ್ಧಿ, ಉದ್ಯೋಗ-ಕೌಶಲ್ಯ ವೃದ್ಧಿ, ಚಿತ್ತಶುದ್ಧಿ ಮತ್ತು ಶಿವ-ಶಕ್ತಿ ಸಾಯುಜ್ಯ ಅನುಗ್ರಹ ಲಭಿಸುತ್ತದೆ.",
+    en: "Blesses righteous work and skilled action with success, mental purity, and serene closeness to the Divine.",
+  },
+  10: {
+    kn: "ಪಿತೃದೋಷ ನಿವಾರಣೆ, ಪಿತೃಮೋಕ್ಷ, ಉದರ-ನಾಭಿ ಪ್ರಾಣಬಲ ಮತ್ತು ಕುಟುಂಬದಲ್ಲಿ ನಿರ್ಮಲ ಕಲ್ಯಾಣ ನೆಲೆಸುತ್ತದೆ.",
+    en: "Pacifies ancestral karmic debts, strengthens core pranic vitality, and brings spotless wellbeing to the lineage.",
+  },
+  11: {
+    kn: "ದುಷ್ಟಭಯ ನಿವಾರಣೆ, ಗೃಹಶಾಂತಿ, ವೈಷ್ಣವ-ಶಕ್ತಿ ಕೃಪೆ ಮತ್ತು ಸಂಸಾರ ಬಂಧನದಿಂದ ಮುಕ್ತಿ ಲಭಿಸುತ್ತದೆ.",
+    en: "Dispels fear and hostility, harmonizes the home, and opens the path of devotion and liberation.",
+  },
+  12: {
+    kn: "ಬಾಹುಬಲ, ಕಾರ್ಯದಕ್ಷತೆ, ಆರ್ಥಿಕ ಸಮೃದ್ಧಿ ಮತ್ತು ಭಯರಹಿತ ಆತ್ಮವಿಶ್ವಾಸ ಪ್ರಾಪ್ತಿಯಾಗುತ್ತದೆ.",
+    en: "Bestows strength in action, material abundance, steady resourcefulness, and fearless self-confidence.",
+  },
+  13: {
+    kn: "ವಿವಾಹ, ಗೃಹಪ್ರವೇಶ ಮೊದಲಾದ ಸಕಲ ಮಂಗಳಕಾರ್ಯಗಳ ಸಿದ್ಧಿ ಮತ್ತು ಕುಟುಂಬದಲ್ಲಿ ಸುಮಂಗಲ್ಯ ಶ್ರೇಯಸ್ಸು ಲಭಿಸುತ್ತದೆ.",
+    en: "Removes delays in auspicious ceremonies such as marriage and bestows lasting household harmony and fortune.",
+  },
+  14: {
+    kn: "ಶ್ರೀವಿದ್ಯಾ ಅನುಗ್ರಹ, ರಾಜಸೌಭಾಗ್ಯ, ಸೌಂದರ್ಯ, ಕೀರ್ತಿ ಮತ್ತು ಅಷ್ಟೈಶ್ವರ್ಯ ಸಿದ್ಧಿ ಲಭಿಸುತ್ತದೆ.",
+    en: "Awakens Sri Vidya grace, inner beauty, royal fortune, acclaim, and all-round spiritual and material abundance.",
+  },
+  15: {
+    kn: "ಕಲಿಯುಗದ ದೋಷ ನಿವಾರಣೆ, ಧೈರ್ಯ-ಪರಾಕ್ರಮ, ಶತ್ರುಜಯ ಮತ್ತು ಅಚಲ ಭಕ್ತಿ ಪ್ರಾಪ್ತಿಯಾಗುತ್ತದೆ.",
+    en: "Protects from Kali Yuga negativities, infuses valor and determination, and deepens unshakable devotion.",
+  },
+  16: {
+    kn: "ಮಾನಸಿಕ ಉದ್ವೇಗ-ಶೋಕ ನಿವಾರಣೆ, ದೈಹಿಕ ಚೈತನ್ಯ, ಪ್ರಯಾಣ ಕ್ಷೇಮ ಮತ್ತು ಅಂತರಂಗ ಶಾಂತಿ ಲಭಿಸುತ್ತದೆ.",
+    en: "Relieves grief and mental restlessness, restores physical energy, safeguards journeys, and grants calm strength.",
+  },
+  17: {
+    kn: "ಸೃಷ್ಟಿಶಕ್ತಿ ಜಾಗೃತಿ, ಸಂತಾನ ಭಾಗ್ಯ, ಸಕಲ ಸತ್ಸಂಕಲ್ಪ ಪೂರ್ಣತೆ ಮತ್ತು ಅಪಾರ ತಂತ್ರ-ಶಕ್ತಿ ಅನುಗ್ರಹ ಲಭಿಸುತ್ತದೆ.",
+    en: "Awakens creative vitality, blesses family continuity, fulfills noble vows, and ignites inner Shakti.",
+  },
+  18: {
+    kn: "ಅನ್ನ-ಧಾನ್ಯ ಸಮೃದ್ಧಿ, ಜೀವನದಲ್ಲಿ ದೃಢ ಆಧಾರ, ಭೂಮಿ-ಸಂಪತ್ತು ರಕ್ಷಣೆ ಮತ್ತು ಸಕಲ ಜೀವರ ಪೋಷಣೆ ಲಭಿಸುತ್ತದೆ.",
+    en: "Ensures steady sustenance, firm grounding in life, protection of livelihood, and nourishing abundance.",
+  },
+  19: {
+    kn: "ಕಾಲಭಯ, ಅಕಾಲಿಕ ಆಪತ್ತು, ಶತ್ರುಬಾಧೆ ಮತ್ತು ಕರ್ಮಬಂಧನ ನಾಶವಾಗಿ ಪರಮ ಅಭಯ ರಕ್ಷಣೆ ಲಭಿಸುತ್ತದೆ.",
+    en: "Destroys fear of misfortune, hostility, and karmic bondage, surrounding the devotee with supreme protection.",
+  },
+  20: {
+    kn: "ಸಕಲ ಪಾಪಕ್ಷಯ, ಬುದ್ಧಿ-ಕೌಶಲ್ಯ ವೃದ್ಧಿ, ಧರ್ಮಜ್ಞಾನ ಮತ್ತು ತ್ರಿವೇಣಿ ಸಂಗಮದ ಪುಣ್ಯಫಲ ಲಭಿಸುತ್ತದೆ.",
+    en: "Washes away accumulated karmic stains, sharpens skill and wisdom, and bestows sacred spiritual merit.",
+  },
+  21: {
+    kn: "ನ್ಯಾಯಯುತ ಸ್ಪರ್ಧೆ, ಉದ್ಯೋಗ ಮತ್ತು ಜೀವನ ಹೋರಾಟಗಳಲ್ಲಿ ಅಚಲ ದೃಢತೆ ಹಾಗೂ ನಿಶ್ಚಿತ ವಿಜಯ ಪ್ರಾಪ್ತಿಯಾಗುತ್ತದೆ.",
+    en: "Confers steadfast resolve and assured victory in righteous competitions, career goals, and life challenges.",
+  },
+  22: {
+    kn: "ಉನ್ನತ ಪದವಿ, ರಾಜಯೋಗ, ಸಮಾಜದಲ್ಲಿ ಗೌರವ-ಕೀರ್ತಿ ಮತ್ತು ನಿರ್ಮಲ ವಿವೇಕ ಬುದ್ಧಿ ಲಭಿಸುತ್ತದೆ.",
+    en: "Bestows honor, leadership recognition, clarity of judgment, and sovereign grace in endeavors.",
+  },
+  23: {
+    kn: "ಕರುಣಾ ಕಟಾಕ್ಷ, ಅನ್ನ-ವಿದ್ಯಾ ಸಮೃದ್ಧಿ, ಪಾಪವಿಮೋಚನೆ ಮತ್ತು ಅಂತ್ಯದಲ್ಲಿ ಕಾಶೀ ಮೋಕ್ಷ ಅನುಗ್ರಹ ಲಭಿಸುತ್ತದೆ.",
+    en: "Invokes boundless maternal compassion, abundance, karmic purification, and the liberating grace of Kashi.",
+  },
+  24: {
+    kn: "ತಪೋಬಲ, ಏಕಾಗ್ರತೆ, ದೃಢ ಬೆಂಬಲ, ನಿರ್ಮಲ ಭಕ್ತಿ ಮತ್ತು ಸಕಲ ಆಪತ್ತುಗಳಿಂದ ದೈವಿಕ ರಕ್ಷಣೆ ಲಭಿಸುತ್ತದೆ.",
+    en: "Strengthens spiritual austerity, steadfast inner support, pure devotion, and protection against adversity.",
+  },
+  25: {
+    kn: "ಧರ್ಮವಿಜಯ, ವಿವಾದ-ಸಂಕಷ್ಟ ನಿವಾರಣೆ, ದಾಂಪತ್ಯ ಸೌಭಾಗ್ಯ ಮತ್ತು ಸತ್ಯಮಾರ್ಗದಲ್ಲಿ ಅಚಲ ಸ್ಥೈರ್ಯ ಲಭಿಸುತ್ತದೆ.",
+    en: "Grants triumph of Dharma, resolution of conflicts, auspicious family fortune, and unshakable courage.",
+  },
+  26: {
+    kn: "ವೇದಜ್ಞಾನ, ಬುದ್ಧಿಪ್ರಕಾಶ, ವಿದ್ಯಾಭ್ಯಾಸದಲ್ಲಿ ಉನ್ನತಿ ಮತ್ತು ಹೃದಯದಲ್ಲಿ ನಿತ್ಯ ಆನಂದ ಪ್ರಾಪ್ತಿಯಾಗುತ್ತದೆ.",
+    en: "Illuminates the intellect with Vedic wisdom, academic clarity, creative mastery, and serene joy.",
+  },
+  27: {
+    kn: "ಅಷ್ಟೈಶ್ವರ್ಯ, ಧನ-ಧಾನ್ಯ ವೃದ್ಧಿ, ದಾರಿದ್ರ್ಯ ನಿವಾರಣೆ ಮತ್ತು ಭಯಮುಕ್ತ ಸೌಭಾಗ್ಯ ಲಭಿಸುತ್ತದೆ.",
+    en: "Dispels financial hardship and attracts eightfold prosperity, auspicious fortune, and peaceful abundance.",
+  },
+  28: {
+    kn: "ದೇಹ-ಅಸ್ಥಿ ದೃಢತೆ, ಅಂತಃಶಕ್ತಿ ಜಾಗೃತಿ, ಪಾಪಶಮನ ಮತ್ತು ಜಗನ್ಮಾತೆಯ ಅಪಾರ ಕರುಣೆ ಲಭಿಸುತ್ತದೆ.",
+    en: "Fortifies physical structure and inner resilience, purifies karma, and awakens compassionate spiritual strength.",
+  },
+  29: {
+    kn: "ದಾರಿದ್ರ್ಯ, ದುಃಖ ಮತ್ತು ದೀರ್ಘಕಾಲದ ಅಡೆತಡೆಗಳು ದೂರವಾಗಿ ಅಚಲ ಧೈರ್ಯ ಹಾಗೂ ಆರ್ಥಿಕ ಚೇತರಿಕೆ ಲಭಿಸುತ್ತದೆ.",
+    en: "Removes chronic sorrow, scarcity, and persistent obstacles while restoring courage and steady recovery.",
+  },
+  30: {
+    kn: "ಮನಸ್ಸಿನ ಪಾವಿತ್ರ್ಯ, ನಿರಂತರ ಶುಭಪ್ರವಾಹ, ಕೃಷಿ-ವ್ಯಾಪಾರ ವೃದ್ಧಿ ಮತ್ತು ಗೃಹದಲ್ಲಿ ಸಮೃದ್ಧಿ ನೆಲೆಸುತ್ತದೆ.",
+    en: "Blesses the mind with river-like purity and attracts a steady flow of prosperity in work and home.",
+  },
+  31: {
+    kn: "ವಿದ್ಯೆ, ಸಂಗೀತ, ಕಲೆ, ವಾಕ್ಚಾತುರ್ಯ ಮತ್ತು ಶರಣಾಗತ ಭಕ್ತರಿಗೆ ತಕ್ಷಣ ದೈವಿಕ ರಕ್ಷಣೆ ಪ್ರಾಪ್ತಿಯಾಗುತ್ತದೆ.",
+    en: "Grants excellence in education, music, arts, and eloquence alongside swift refuge for the devoted.",
+  },
+  32: {
+    kn: "ವಿವಾಹ ವಿಘ್ನ ನಿವಾರಣೆ, ದಾಂಪತ್ಯ ಪ್ರೇಮ, ಅಖಂಡ ಸೌಭಾಗ್ಯ ಮತ್ತು ಕೃಷ್ಣ-ಶಕ್ತಿ ಪ್ರೇಮಭಕ್ತಿ ಲಭಿಸುತ್ತದೆ.",
+    en: "Removes obstacles to auspicious marriage, deepens marital harmony, and awakens pure loving devotion.",
+  },
+  33: {
+    kn: "ತ್ರಿಮೂರ್ತಿ ಐಕ್ಯ ಕೃಪೆಯಿಂದ ಪಾಪಶುದ್ಧಿ, ಆರೋಗ್ಯ, ದೋಷನಿವಾರಣೆ ಮತ್ತು ಪರಮ ಮನಃಶಾಂತಿ ಲಭಿಸುತ್ತದೆ.",
+    en: "Invokes unified grace to wash away karmic blemishes, restore health, and establish profound peace.",
+  },
+  34: {
+    kn: "ದುಷ್ಟಶಕ್ತಿ, ದೃಷ್ಟಿದೋಷ ಮತ್ತು ಋಣಬಾಧೆ ನಿವಾರಣೆಯಾಗಿ ಭೂಸಂಪತ್ತು ಹಾಗೂ ಅಪಾರ ಅಭಯ ಲಭಿಸುತ್ತದೆ.",
+    en: "Wards off negativity, evil eye, and debt while protecting property and granting fearless strength.",
+  },
+  35: {
+    kn: "ತಪಸ್ಸಿದ್ಧಿ, ಧ್ಯಾನದಲ್ಲಿ ಸ್ಥಿರತೆ, ಅಪೂರ್ಣ ಕಾರ್ಯಗಳ ಪೂರ್ಣತೆ ಮತ್ತು ಅಂತರಂಗ ಶಾಂತಿ ಲಭಿಸುತ್ತದೆ.",
+    en: "Deepens steadfast devotion and meditation, bringing spiritual aspiration and pending efforts to fulfillment.",
+  },
+  36: {
+    kn: "ಜ್ಯೋತಿರ್ಲಿಂಗ-ಶಕ್ತಿಪೀಠ ಸಂಗಮದ ಕೃಪೆಯಿಂದ ಸಕಲ ಗ್ರಹದೋಷ ಶಾಂತಿ, ದಾಂಪತ್ಯ ಶ್ರೇಯಸ್ಸು ಮತ್ತು ಮೋಕ್ಷಾನುಗ್ರಹ ಲಭಿಸುತ್ತದೆ.",
+    en: "Conveys the combined blessing of Jyotirlinga and Shakti Peetha for planetary peace, harmony, and liberation.",
+  },
+  37: {
+    kn: "ತೀವ್ರ ಭಯ-ಆಪತ್ತುಗಳಿಂದ ರಕ್ಷಣೆ, ಆಂತರಿಕ ಶಕ್ತಿ ಜಾಗೃತಿ ಮತ್ತು ಜೀವನದಲ್ಲಿ ಸಕಲ ಸಿದ್ಧಿ ಪ್ರಾಪ್ತಿಯಾಗುತ್ತದೆ.",
+    en: "Shields devotees from sudden danger and fear while awakening potent inner strength and accomplishment.",
+  },
+  38: {
+    kn: "ಉದರಾರೋಗ್ಯ, ಪೋಷಣೆ, ಚಂದ್ರಬಲ, ಮನಃಪ್ರಸನ್ನತೆ ಮತ್ತು ಕುಟುಂಬದಲ್ಲಿ ಸುಖ-ಸಮೃದ್ಧಿ ಲಭಿಸುತ್ತದೆ.",
+    en: "Blesses digestive health, nourishment, lunar calmness, and serene material wellbeing.",
+  },
+  39: {
+    kn: "ಸಕಲ ಕಾರ್ಯಸಿದ್ಧಿ, ರಾಜಗೌರವ, ಧೈರ್ಯ-ಪರಾಕ್ರಮ ಮತ್ತು ಮಹಾಕಾಳೀ-ಹರಸಿದ್ಧಿ ಮಾತೆಯ ನಿತ್ಯ ಅನುಗ್ರಹ ಲಭಿಸುತ್ತದೆ.",
+    en: "Bestows assured success in noble undertakings, valor, honor, and the swift grace of Harsiddhi Mata.",
+  },
+  40: {
+    kn: "ಸಂಕಷ್ಟ ನಿವಾರಣೆ, ದುಷ್ಟಬಾಧೆ ಮುಕ್ತಿ, ಕುಟುಂಬ ಸುರಕ್ಷತೆ ಮತ್ತು ಅಚಲ ಆತ್ಮಬಲ ಪ್ರಾಪ್ತಿಯಾಗುತ್ತದೆ.",
+    en: "Removes severe troubles and negative influences, granting strong family protection and steady resilience.",
+  },
+  41: {
+    kn: "ಗೃಹದಲ್ಲಿ ಐಶ್ವರ್ಯ, ಸೌಂದರ್ಯ, ಸೌಹಾರ್ದ ಮತ್ತು ಗೋದಾವರಿ ತೀರದ ಪವಿತ್ರ ಶಾಂತಿ-ಪುಣ್ಯ ಲಭಿಸುತ್ತದೆ.",
+    en: "Attracts abundance, grace, harmonious relationships, and deep inner serenity.",
+  },
+  42: {
+    kn: "ದೀರ್ಘಾಯುಷ್ಯ, ಕಠಿಣ ಕಾಲದಲ್ಲಿ ಸುರಕ್ಷಿತ ಆಶ್ರಯ, ಧೈರ್ಯ ಮತ್ತು ಶತ್ರುಗಳಿಂದ ರಕ್ಷಣೆ ಲಭಿಸುತ್ತದೆ.",
+    en: "Confers longevity, safe refuge during difficult phases, quiet courage, and protection from harm.",
+  },
+  43: {
+    kn: "ಚಿರಯೌವನೋತ್ಸಾಹ, ಸದ್ಬುದ್ಧಿ, ವಿದ್ಯಾವೃದ್ಧಿ ಮತ್ತು ಹೃದಯದಲ್ಲಿ ನಿರಂತರ ಆನಂದ ಪ್ರಾಪ್ತಿಯಾಗುತ್ತದೆ.",
+    en: "Renews youthful energy, clear wisdom, joyful spirit, and steady progress in learning.",
+  },
+  44: {
+    kn: "ಪಾತಿವ್ರತ್ಯ-ದಾಂಪತ್ಯ ಧರ್ಮ, ಕುಟುಂಬ ಸೌಹಾರ್ದ, ಭಕ್ತಿ ಮತ್ತು ಪರಮ ಆತ್ಮಜ್ಞಾನ ಲಭಿಸುತ್ತದೆ.",
+    en: "Blesses family unity, faithful relationships, serene devotion, and higher spiritual wisdom.",
+  },
+  45: {
+    kn: "ವಾಕ್ಶುದ್ಧಿ, ಕಂಠ-ಶ್ವಾಸ ಆರೋಗ್ಯ, ಸಂಗೀತ-ಮಂತ್ರ ಸಿದ್ಧಿ ಮತ್ತು ಯೋಗಾನುಗ್ರಹ ಲಭಿಸುತ್ತದೆ.",
+    en: "Purifies voice and vocal health, enriches chanting and eloquence, and awakens yogic grace.",
+  },
+  46: {
+    kn: "ಮಹಿಷಾಸುರಮರ್ದಿನೀ ಕೃಪೆಯಿಂದ ದುಷ್ಟಶಕ್ತಿ ನಾಶ, ರೋಗ-ಭಯ ಮುಕ್ತಿ, ಶ್ರವಣಜ್ಞಾನ ಮತ್ತು ಸಕಲ ವಿಜಯ ಲಭಿಸುತ್ತದೆ.",
+    en: "Grants triumph over negativity and fear, receptive wisdom, protection, and victorious grace of Chamundeshwari.",
+  },
+  47: {
+    kn: "ಆಜ್ಞಾಚಕ್ರ ಜಾಗೃತಿ, ಏಕಾಗ್ರತೆ, ಮನೋನಿಯಂತ್ರಣ ಮತ್ತು ಆಂತರಿಕ ಅರಿಷಡ್ವರ್ಗಗಳ ಮೇಲೆ ವಿಜಯ ಲಭಿಸುತ್ತದೆ.",
+    en: "Awakens the Ajna brow center, granting mental mastery, deep concentration, and victory over inner restlessness.",
+  },
+  48: {
+    kn: "ಹಸ್ತಕೌಶಲ್ಯ, ಉದ್ಯೋಗದಲ್ಲಿ ಯಶಸ್ಸು, ಸಮಾಜದಲ್ಲಿ ಕೀರ್ತಿ ಮತ್ತು ಸರ್ವದಿಕ್ಕುಗಳಿಂದ ರಕ್ಷಣೆ ಲಭಿಸುತ್ತದೆ.",
+    en: "Blesses one's work and actions with renown, career success, and all-round divine protection.",
+  },
+  49: {
+    kn: "ಹೃದಯವಿಕಾಸ, ಕರುಣೆ, ಮಧುರ ವಾಣಿ, ಸಂತೋಷ ಮತ್ತು ಸಕಲ ಸತ್ಸಂಕಲ್ಪಗಳ ಪೂರ್ಣತೆ ಲಭಿಸುತ್ತದೆ.",
+    en: "Opens the heart to blossoming joy, gracious speech, compassion, and fulfillment of righteous wishes.",
+  },
+  50: {
+    kn: "ಗೃಹದಲ್ಲಿ ನಿತ್ಯ ಸಂತೋಷ, ಶುಭಸಮಾಚಾರ, ಶಿವ-ಶಕ್ತಿ ಭಕ್ತಿ ಮತ್ತು ಸೌಭಾಗ್ಯ ವೃದ್ಧಿ ಲಭಿಸುತ್ತದೆ.",
+    en: "Fills life with delight, auspicious tidings, heartfelt Shiva-Shakti devotion, and lasting good fortune.",
+  },
+  51: {
+    kn: "ಸಕಲ ರೋಗನಿವಾರಣೆ, ದೃಷ್ಟಿದೋಷ ಪರಿಹಾರ, ಗ್ರಹಶಾಂತಿ ಮತ್ತು ಇಂದ್ರಾಕ್ಷೀ ದೇವಿಯ ದಿವ್ಯ ರಕ್ಷಾಕವಚ ಲಭಿಸುತ್ತದೆ.",
+    en: "Promotes rapid healing from illness, neutralizes evil eye and planetary afflictions, and grants divine armor.",
+  },
+  52: {
+    kn: "ಶ್ರೀ ವೀಸಾ ಯಂತ್ರದ ಮಹಾಶಕ್ತಿಯಿಂದ ಹೃದಯಶುದ್ಧಿ, ಅಖಂಡ ಸಮೃದ್ಧಿ, ಸಕಲ ಕಾರ್ಯಸಿದ್ಧಿ ಮತ್ತು ಪರಮ ಮೋಕ್ಷಾನುಗ್ರಹ ಲಭಿಸುತ್ತದೆ.",
+    en: "Invokes the sacred Sri Visa Yantra's supreme grace for heart purity, enduring prosperity, accomplishment, and liberation.",
+  },
+};
+
 export const PILGRIMAGE_NEW_MANTRAS: Record<string, MantraItem> = {
   "dwipanchashat-shaktipeetha-stotram": {
     id: "dwipanchashat-shaktipeetha-stotram",
@@ -12,8 +223,8 @@ export const PILGRIMAGE_NEW_MANTRAS: Record<string, MantraItem> = {
     titleKn: "೫೨ ಶಕ್ತಿಪೀಠಗಳ ಸ್ತೋತ್ರ ಮತ್ತು ನಾಮಾವಳಿ ಮಂತ್ರ",
     titleSa: "द्विपञ्चाशत् शक्तिपीठ स्तोत्रम् एवं नामावली",
     titleEn: "52 Shakti Peethas Stotram & Namavali Mantra",
-    authorOrSourceKn: "ಪೀಠನಿರ್ಣಯ ತಂತ್ರ ಹಾಗೂ ದಕ್ಷಯಜ್ಞ ಪರಂಪರೆ (೫೨ ಶಕ್ತಿಪೀಠಗಳ ಸಂಪೂರ್ಣ ಮಂತ್ರ, ಸತೀ ಅಂಗ, ಶಕ್ತಿ-ಭೈರವ ವಿವರ ಮತ್ತು ನಕ್ಷೆ ಸಹಿತ)",
-    authorOrSourceEn: "Pithanirnaya Tantra Tradition · Complete 52 Shakti Peethas Mantra with Body Part, Shakti, Bhairava & Interactive Map",
+    authorOrSourceKn: "ಪೀಠನಿರ್ಣಯ ತಂತ್ರ ಹಾಗೂ ದಕ್ಷಯಜ್ಞ ಪರಂಪರೆ (೫೨ ಶಕ್ತಿಪೀಠಗಳ ಸಂಪೂರ್ಣ ಮಂತ್ರ, ಸತೀ ಅಂಗ, ಶಕ್ತಿ-ಭೈರವ ವಿವರ, ಪ್ರತಿ ಪೀಠದ ಫಲಶ್ರುತಿ ಮತ್ತು ನಕ್ಷೆ ಸಹಿತ)",
+    authorOrSourceEn: "Pithanirnaya Tantra Tradition · Complete 52 Shakti Peethas Mantra with Body Part, Shakti, Bhairava, Per-Peetha Phala & Interactive Map",
     stanzas: [
       {
         headingKn: "ಧ್ಯಾನ ಮತ್ತು ಪ್ರಾರ್ಥನಾ ಶ್ಲೋಕ · Invocation to the 52 Shakti Peethas",
@@ -21,8 +232,12 @@ export const PILGRIMAGE_NEW_MANTRAS: Record<string, MantraItem> = {
 ನಮಸ್ತಸ್ಯೈ ನಮಸ್ತಸ್ಯೈ ನಮಸ್ತಸ್ಯೈ ನಮೋ ನಮಃ ||
 ಹಿಂಗುಳಾದಿ ಮಹಾಪೀಠೇ ಸತೀ ಅಂಗ ಸಮುದ್ಭವೇ |
 ದ್ವಿಪಂಚಾಶತ್ ಸುಪೀಠೇಷು ಶಕ್ತಿರೂಪೇ ನಮೋಽಸ್ತುತೇ || ಧ್ಯಾನಮ್ ||`,
-        meaningKn: `ಸಮಸ್ತ ಜೀವರಾಶಿಗಳಲ್ಲಿ ಶಕ್ತಿಸ್ವರೂಪಿಣಿಯಾಗಿ ನೆಲೆಸಿರುವ ಜಗನ್ಮಾತೆಗೆ ನಮಸ್ಕಾರ. ದಕ್ಷಯಜ್ಞದ ಬಳಿಕ ಸತೀದೇವಿಯ ಪವಿತ್ರ ಅಂಗಗಳು ಹಾಗೂ ಆಭರಣಗಳು ಭೂಮಿಯ ಮೇಲೆ ಬಿದ್ದ ಹಿಂಗುಳಾಜ್‌ನಿಂದ ಹಿಡಿದು ಅಂಬಾಜಿಯವರೆಗಿನ ಎಲ್ಲಾ ೫೨ ಮಹಾ ಶಕ್ತಿಪೀಠಗಳಲ್ಲಿ ಭೈರವ ಸಹಿತಳಾಗಿ ವಿರಾಜಮಾನಳಾಗಿರುವ ಶ್ರೀ ಆದಿ ಪರಾಶಕ್ತಿಗೆ ಭಕ್ತಿಪೂರ್ವಕ ಪ್ರಣಾಮಗಳು.`,
-        meaningEn: `Salutations again and again to the Divine Mother who abides as Shakti in all beings. I bow with devotion to Adi Parashakti manifested across all 52 sacred Shakti Peethas from Hinglaj to Ambaji where the sacred parts of Goddess Sati consecrated the earth.`,
+        meaningKn: `ಸಮಸ್ತ ಜೀವರಾಶಿಗಳಲ್ಲಿ ಶಕ್ತಿಸ್ವರೂಪಿಣಿಯಾಗಿ ನೆಲೆಸಿರುವ ಜಗನ್ಮಾತೆಗೆ ನಮಸ್ಕಾರ. ದಕ್ಷಯಜ್ಞದ ಬಳಿಕ ಸತೀದೇವಿಯ ಪವಿತ್ರ ಅಂಗಗಳು ಹಾಗೂ ಆಭರಣಗಳು ಭೂಮಿಯ ಮೇಲೆ ಬಿದ್ದ ಹಿಂಗುಳಾಜ್‌ನಿಂದ ಹಿಡಿದು ಅಂಬಾಜಿಯವರೆಗಿನ ಎಲ್ಲಾ ೫೨ ಮಹಾ ಶಕ್ತಿಪೀಠಗಳಲ್ಲಿ ಭೈರವ ಸಹಿತಳಾಗಿ ವಿರಾಜಮಾನಳಾಗಿರುವ ಶ್ರೀ ಆದಿ ಪರಾಶಕ್ತಿಗೆ ಭಕ್ತಿಪೂರ್ವಕ ಪ್ರಣಾಮಗಳು.
+
+✦ ಫಲಶ್ರುತಿ (ಧ್ಯಾನ ಫಲ): ಈ ಧ್ಯಾನ ಶ್ಲೋಕವನ್ನು ಪಠಿಸುವುದರಿಂದ ೫೨ ಶಕ್ತಿಪೀಠಗಳ ಮಾನಸಿಕ ತೀರ್ಥಯಾತ್ರೆಯ ಪುಣ್ಯ ಮತ್ತು ಜಗನ್ಮಾತೆಯ ಸಂಯುಕ್ತ ರಕ್ಷಣೆ ಪ್ರಾಪ್ತಿಯಾಗುತ್ತದೆ.`,
+        meaningEn: `Salutations again and again to the Divine Mother who abides as Shakti in all beings. I bow with devotion to Adi Parashakti manifested across all 52 sacred Shakti Peethas from Hinglaj to Ambaji where the sacred parts of Goddess Sati consecrated the earth.
+
+✦ Phala (Chanting Benefit): Reciting this invocation bestows the spiritual merit of mentally pilgrimaging to all 52 Shakti Peethas and invokes the Mother's unified protection.`,
       },
       {
         headingKn: "ಶಕ್ತಿಪೀಠ ೧ · ಹಿಂಗುಳಾ — ಶ್ರೀ ಕೊಟ್ಟರೀ ದೇವಿ (ಹಿಂಗುಳಾಜ್ ಮಾತಾ)",
@@ -392,10 +607,22 @@ export const PILGRIMAGE_NEW_MANTRAS: Record<string, MantraItem> = {
         headingKn: "ಫಲಶ್ರುತಿ · Concluding Blessing of the 52 Shakti Peethas",
         verseKn: `ದ್ವಿಪಂಚಾಶತ್ ಮಹಾಪೀಠಂ ಯಃ ಪಠೇದ್ ಭಕ್ತಿಸಂಯುತಃ |
 ಸರ್ವಪಾಪ ವಿನಿರ್ಮುಕ್ತಃ ಶಕ್ತಿಲೋಕಂ ಸ ಗಚ್ಛತಿ || ಫಲಶ್ರುತಿಃ ||`,
-        meaningKn: `ಯಾರು ಭಕ್ತಿಶ್ರದ್ಧೆಯಿಂದ ಈ ೫೨ ಮಹಾ ಶಕ್ತಿಪೀಠಗಳ ಪ್ರತಿಯೊಂದು ದೇವಿಯ ಪವಿತ್ರ ಸ್ತೋತ್ರ ಮತ್ತು ನಾಮಾವಳಿಯನ್ನು ನಿತ್ಯ ಪಠಿಸುತ್ತಾರೋ, ಅವರು ಸಮಸ್ತ ಪಾಪ, ಭಯ ಮತ್ತು ರೋಗಗಳಿಂದ ಮುಕ್ತರಾಗಿ ಜಗನ್ಮಾತೆಯ ಪರಮ ಕೃಪೆ ಮತ್ತು ಸಕಲ ಸಿದ್ಧಿಗಳನ್ನು ಪಡೆಯುತ್ತಾರೆ.`,
-        meaningEn: `Whoever recites the individual sacred hymns and names of all 52 Maha Shakti Peethas with devotion is freed from all sins, fear, and affliction, attaining the supreme grace and protection of the Divine Mother.`,
+        meaningKn: `ಯಾರು ಭಕ್ತಿಶ್ರದ್ಧೆಯಿಂದ ಈ ೫೨ ಮಹಾ ಶಕ್ತಿಪೀಠಗಳ ಪ್ರತಿಯೊಂದು ದೇವಿಯ ಪವಿತ್ರ ಸ್ತೋತ್ರ ಮತ್ತು ನಾಮಾವಳಿಯನ್ನು ನಿತ್ಯ ಪಠಿಸುತ್ತಾರೋ, ಅವರು ಸಮಸ್ತ ಪಾಪ, ಭಯ ಮತ್ತು ರೋಗಗಳಿಂದ ಮುಕ್ತರಾಗಿ ಜಗನ್ಮಾತೆಯ ಪರಮ ಕೃಪೆ ಮತ್ತು ಸಕಲ ಸಿದ್ಧಿಗಳನ್ನು ಪಡೆಯುತ್ತಾರೆ.
+
+✦ ಸಮಗ್ರ ಫಲಶ್ರುತಿ: ಈ ೫೨ ಶಕ್ತಿಪೀಠ ಮಂತ್ರಗಳನ್ನು ಶುಕ್ರವಾರ, ಮಂಗಳವಾರ, ಅಷ್ಟಮಿ, ಪೌರ್ಣಮಿ ಅಥವಾ ನವರಾತ್ರಿಗಳಲ್ಲಿ ಪಠಿಸುವುದರಿಂದ ಸಮಸ್ತ ೫೨ ತೀರ್ಥಕ್ಷೇತ್ರಗಳ ದರ್ಶನ ಪುಣ್ಯ, ಕುಟುಂಬ ರಕ್ಷಣೆ, ಆರೋಗ್ಯ, ಐಶ್ವರ್ಯ ಮತ್ತು ಮೋಕ್ಷಫಲ ಲಭಿಸುತ್ತದೆ.`,
+        meaningEn: `Whoever recites the individual sacred hymns and names of all 52 Maha Shakti Peethas with devotion is freed from all sins, fear, and affliction, attaining the supreme grace and protection of the Divine Mother.
+
+✦ Combined Phala: Reciting these 52 Shakti Peetha mantras on Fridays, Tuesdays, Ashtami, Purnima, or during Navaratri confers the spiritual merit of visiting all 52 sacred shrines, along with family protection, health, prosperity, and liberation.`,
       },
-    ],
+    ].map((stanza, idx) => {
+      const phala = SHAKTIPEETHA_52_PHALA[idx];
+      if (!phala) return stanza;
+      return {
+        ...stanza,
+        meaningKn: `${stanza.meaningKn}\n\n✦ ಫಲಶ್ರುತಿ (ಮಂತ್ರ ಜಪ ಫಲ): ${phala.kn}`,
+        meaningEn: `${stanza.meaningEn}\n\n✦ Phala (Chanting Benefit): ${phala.en}`,
+      };
+    }),
     kannadaText: `ಯಾ ದೇವೀ ಸರ್ವಭೂತೇಷು ಶಕ್ತಿರೂಪೇಣ ಸಂಸ್ಥಿತಾ |
 ನಮಸ್ತಸ್ಯೈ ನಮಸ್ತಸ್ಯೈ ನಮಸ್ತಸ್ಯೈ ನಮೋ ನಮಃ ||
 ಹಿಂಗುಳಾದಿ ಮಹಾಪೀಠೇ ಸತೀ ಅಂಗ ಸಮುದ್ಭವೇ |

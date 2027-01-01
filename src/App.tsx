@@ -11,16 +11,32 @@ import {
   ChevronRight,
   Sun,
   Moon,
+  Pencil,
+  ImagePlus,
   Lock,
-  Unlock,
 } from "lucide-react";
 import {
   DEITY_VISUALS,
-  DeityCategory,
   INITIAL_MANTRAS,
   MantraItem,
   MantraStanza,
 } from "./data/mantrasData";
+import {
+  EXTERNAL_MAIN_NAV_LINKS,
+  MAIN_CATEGORY_TABS,
+  type MantraOverride,
+  type MantraOverridesMap,
+  type TabAssignmentsMap,
+  applyMantraOverride,
+  findMainTabsForMantra,
+  getExternalNavTabLabel,
+  getMainTabLabel,
+  getNavBarLabels,
+  mainTabHeroSlotKey,
+  resolveEffectiveTabAssignments,
+  stripLeadingOrderMarker,
+} from "./data/navigationTabs";
+import { AdminMantraEditorModal } from "./components/AdminMantraEditorModal";
 import {
   DEVANAGARI_LANGS,
   SUPPORTED_LANGUAGES,
@@ -51,12 +67,95 @@ import { getVideoPosterSrc } from "./utils/stanzaImageDownload";
 import {
   customMediaSlotKey,
   fetchCustomMediaMap,
+  lockAdminMedia,
+  saveMantraOverrideApi,
+  saveTabAssignmentsApi,
   setCustomMediaStateSnapshot,
   useCustomMediaStore,
 } from "./utils/customMediaApi";
 import { HIMANTH_LOGO_DATA_URI } from "./data/himanthLogoBase64";
+import { BILVA_SHIVALINGA_CAROUSEL_B64 } from "./data/embeddedImagesBase64";
 
 const STORAGE_KEY = "nitya_pathana_custom_mantras_v2";
+const OVERRIDES_STORAGE_KEY = "nitya_pathana_mantra_overrides_v1";
+const TAB_ASSIGNMENTS_STORAGE_KEY = "nitya_pathana_tab_assignments_v1";
+
+const MAIN_TAB_FLEX_CLASSES: Record<string, string> = {
+  sankalpa: "lg:flex-[0.8_1_0%]",
+  nyasa: "lg:flex-[0.62_1_0%]",
+  "ganapati-stotra": "lg:flex-[1.0_1_0%]",
+  "gayatri-deva-devi": "lg:flex-[1.56_1_0%]",
+  "shiva-stuti": "lg:flex-[0.86_1_0%]",
+  "devi-stuti": "lg:flex-[0.82_1_0%]",
+  "naivedya-mangalarati": "lg:flex-[1.32_1_0%]",
+  "deva-stuti": "lg:flex-[0.8_1_0%]",
+  "shanmukha-datta": "lg:flex-[1.34_1_0%]",
+  "daily-mantras": "lg:flex-[1.42_1_0%] lg:whitespace-nowrap",
+  japas: "lg:flex-[0.62_1_0%]",
+  "omkara-shiva": "lg:flex-[0.9_1_0%]",
+  "devi-purana": "lg:flex-[1.04_1_0%] lg:whitespace-nowrap",
+  kunjika: "lg:flex-[0.78_1_0%] lg:whitespace-nowrap",
+};
+
+const BILVA_HERO_CAROUSEL_SLIDES = [
+  {
+    src: BILVA_SHIVALINGA_CAROUSEL_B64[0],
+    alt: "Sacred black stone Shivalinga adorned with fresh green Bilva leaves and glowing brass lamps",
+    titleKn: "ಏಕಬಿಲ್ವಂ ಶಿವಾರ್ಪಣಮ್ — ಬಿಲ್ವಪತ್ರಾಲಂಕೃತ ಶ್ರೀ ಶಿವಲಿಂಗ ದರ್ಶನ",
+    subtitleKn: "Sacred Shivalinga adorned with fresh unbroken Bilva leaves & brass deepams",
+  },
+  {
+    src: BILVA_SHIVALINGA_CAROUSEL_B64[1],
+    alt: "Dew-covered tender trifoliate Bilva leaf resting on Shivalinga with golden Trishula",
+    titleKn: "ತ್ರಿದಳಂ ತ್ರಿಗುಣಾಕಾರಂ ತ್ರಿನೇತ್ರಂ ಚ ತ್ರಿಯಾಯುಧಮ್",
+    subtitleKn: "Fresh unbroken trifoliate Bilva leaf embodying Three Gunas, Three Eyes & Trishula",
+  },
+  {
+    src: BILVA_SHIVALINGA_CAROUSEL_B64[2],
+    alt: "Stone Nandikeshwara statue facing a Bilva-covered Shivalinga in golden temple light",
+    titleKn: "ಅಖಂಡಬಿಲ್ವಪತ್ರೇಣ ಪೂಜಿತೇ ನಂದಿಕೇಶ್ವರೇ — ಸರ್ವಪಾಪ ಶುದ್ಧಿ",
+    subtitleKn: "Nandikeshwara before the Bilva-adorned Shivalinga symbolizing purification of all sins",
+  },
+  {
+    src: BILVA_SHIVALINGA_CAROUSEL_B64[3],
+    alt: "Saligrama stone, glowing Soma yajna fire altar and Bilva-draped Shivalinga",
+    titleKn: "ಸಾಲಗ್ರಾಮಶಿಲಾಮೇಕಾಂ — ಸೋಮಯಜ್ಞ ಮಹಾಪುಣ್ಯ ದರ್ಶನ",
+    subtitleKn: "Saligrama dana & Soma sacrifice merit reflected beside the Bilva-adorned Shivalinga",
+  },
+  {
+    src: BILVA_SHIVALINGA_CAROUSEL_B64[4],
+    alt: "Grand brass lamps, lotus offerings, golden kalashas and silk-draped Bilva Shivalinga",
+    titleKn: "ದಂತಿಕೋಟಿಸಹಸ್ರಾಣಿ ವಾಜಪೇಯಶತಾನಿ ಚ — ಮಹಾಪುಣ್ಯ ಪೂಜೆ",
+    subtitleKn: "Sovereign temple offerings around the sacred Bilva-crowned Shivalinga",
+  },
+  {
+    src: BILVA_SHIVALINGA_CAROUSEL_B64[5],
+    alt: "Ancient sacred Bilva tree arching over a black granite Shivalinga at golden sunrise",
+    titleKn: "ಮೂಲತೋ ಬ್ರಹ್ಮರೂಪಾಯ ಮಧ್ಯತೋ ವಿಷ್ಣುರೂಪಿಣೇ ಅಗ್ರತಶ್ಶಿವರೂಪಾಯ",
+    subtitleKn: "Sacred Bilva tree — Brahma at base, Vishnu at center & Shiva at tip",
+  },
+  {
+    src: BILVA_SHIVALINGA_CAROUSEL_B64[6],
+    alt: "Mount Kailasa glowing behind a lotus-altar Bilva Shivalinga bathed in heavenly light",
+    titleKn: "ಬಿಲ್ವಾಷ್ಟಕ ಮಿದಂ ಪುಣ್ಯಂ — ಶಿವಲೋಕ ಪ್ರಾಪ್ತಿ",
+    subtitleKn: "Sacred Kailasa sunrise behind the Bilva Shivalinga granting serene Shivaloka peace",
+  },
+  {
+    src: BILVA_SHIVALINGA_CAROUSEL_B64[7],
+    alt: "Golden Kalasha pouring sacred abhisheka water over a Bilva-covered Shivalinga",
+    titleKn: "ದರ್ಶನಂ ಬಿಲ್ವವೃಕ್ಷಸ್ಯ ಸ್ಪರ್ಶನಂ ಪಾಪನಾಶನಮ್",
+    subtitleKn: "Sacred abhisheka flowing over unbroken Bilva leaves upon the Shivalinga",
+  },
+];
+
+function normalizeVoiceSearchQuery(raw: string): string {
+  return String(raw || "")
+    .toLowerCase()
+    .replace(/[#.,!?;:'"“”‘’।|()[\]{}]+/g, " ")
+    .replace(/\b(mantra|stotra|stotram|number|no|open|show|go to|search|find)\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
 
 const STOTRA_HEADER_THEMES = [
   "border-rose-300 dark:border-rose-700/70 bg-gradient-to-r from-rose-50 via-amber-50/80 to-rose-50 dark:from-rose-950/60 dark:via-stone-900 dark:to-rose-950/60 text-rose-900 dark:text-rose-200",
@@ -254,9 +353,32 @@ export default function App() {
     }
   });
 
+  // Admin-editable mantra overrides & Main Tab assignments (persisted via server + localStorage)
+  const [mantraOverrides, setMantraOverrides] = useState<MantraOverridesMap>(() => {
+    try {
+      const saved = localStorage.getItem(OVERRIDES_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === "object") return parsed as MantraOverridesMap;
+      }
+    } catch {}
+    return {};
+  });
+  const [savedTabAssignments, setSavedTabAssignments] =
+    useState<TabAssignmentsMap | null>(() => {
+      try {
+        const saved = localStorage.getItem(TAB_ASSIGNMENTS_STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && typeof parsed === "object") return parsed as TabAssignmentsMap;
+        }
+      } catch {}
+      return null;
+    });
+
   // Default language is Kannada ('kn') as required
   const [selectedLang, setSelectedLang] = useState<SupportedLanguageCode>("kn");
-  const [deityFilter, setDeityFilter] = useState<DeityCategory | "all">("all");
+  const [activeMainTabId, setActiveMainTabId] = useState<string>(MAIN_CATEGORY_TABS[0].id);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [activeMantraId, setActiveMantraId] = useState<string>(INITIAL_MANTRAS[0].id);
 
@@ -279,6 +401,7 @@ export default function App() {
 
   // Modals (Password-Protected Admin Modal via Header Logo)
   const [isHcmmModalOpen, setIsHcmmModalOpen] = useState<boolean>(false);
+  const [isMantraEditorOpen, setIsMantraEditorOpen] = useState<boolean>(false);
 
   // AI On-Demand Translation state
   const [isAiTranslatingCurrent, setIsAiTranslatingCurrent] = useState<boolean>(false);
@@ -311,6 +434,12 @@ export default function App() {
             data.customMediaMap || {},
             data.hiddenDefaultSlots || {}
           );
+        }
+        if (data.mantraOverrides && typeof data.mantraOverrides === "object") {
+          setMantraOverrides(data.mantraOverrides as MantraOverridesMap);
+        }
+        if (data.tabAssignments && typeof data.tabAssignments === "object") {
+          setSavedTabAssignments(data.tabAssignments as TabAssignmentsMap);
         }
         const serverCustomMantras: MantraItem[] = Array.isArray(data.customMantras)
           ? data.customMantras
@@ -352,12 +481,132 @@ export default function App() {
     }
   }, [mantras]);
 
-  // Select a mantra heading tab
-  const handleSelectMantraTab = (id: string) => {
-    setActiveMantraId(id);
+  // Persist overrides & tab assignments locally as fallback
+  useEffect(() => {
+    try {
+      localStorage.setItem(OVERRIDES_STORAGE_KEY, JSON.stringify(mantraOverrides));
+    } catch {}
+  }, [mantraOverrides]);
+
+  useEffect(() => {
+    try {
+      if (savedTabAssignments) {
+        localStorage.setItem(
+          TAB_ASSIGNMENTS_STORAGE_KEY,
+          JSON.stringify(savedTabAssignments)
+        );
+      }
+    } catch {}
+  }, [savedTabAssignments]);
+
+  // Apply Admin mantra overrides on top of source records without duplicating shared #30 text
+  const effectiveMantras = useMemo(() => {
+    return mantras.map((m) => applyMantraOverride(m, mantraOverrides[m.id]));
+  }, [mantras, mantraOverrides]);
+
+  const effectiveTabAssignments = useMemo(() => {
+    return resolveEffectiveTabAssignments(effectiveMantras, savedTabAssignments);
+  }, [effectiveMantras, savedTabAssignments]);
+
+  const mantrasById = useMemo(() => {
+    const map = new Map<string, MantraItem>();
+    for (const m of effectiveMantras) map.set(m.id, m);
+    return map;
+  }, [effectiveMantras]);
+
+  const activeMainTab = useMemo(() => {
+    return (
+      MAIN_CATEGORY_TABS.find((t) => t.id === activeMainTabId) ||
+      MAIN_CATEGORY_TABS[0]
+    );
+  }, [activeMainTabId]);
+
+  const activeSubTabMantras = useMemo(() => {
+    const ids = effectiveTabAssignments[activeMainTab.id] || [];
+    return ids
+      .map((id) => mantrasById.get(id))
+      .filter((m): m is MantraItem => Boolean(m));
+  }, [effectiveTabAssignments, activeMainTab, mantrasById]);
+
+  // Keep full #00–#59 dropdown searchable across all mantras (including voice-dictated text & numbers)
+  const filteredMantras = useMemo(() => {
+    if (!searchQuery.trim()) return effectiveMantras;
+    const rawQ = searchQuery.toLowerCase().trim();
+    const cleaned = normalizeVoiceSearchQuery(searchQuery);
+    const numMatch = rawQ.match(/(?:^|#|\s)(\d{1,2})(?:\s|$|[.,!?])/);
+    const targetNum = numMatch ? parseInt(numMatch[1], 10) : null;
+    const terms = cleaned.split(/\s+/).filter((t) => t.length >= 2);
+    return effectiveMantras.filter((m) => {
+      if (targetNum !== null && m.orderNumber === targetNum) return true;
+      const hay = `${m.titleKn} ${m.titleEn} ${m.titleSa || ""} ${m.deitySpecificNameKn} ${m.deitySpecificNameEn} ${m.kannadaText}`.toLowerCase();
+      if (hay.includes(rawQ) || (cleaned && hay.includes(cleaned))) return true;
+      if (String(m.orderNumber).padStart(2, "0").includes(cleaned || rawQ)) return true;
+      return terms.length > 0 && terms.every((t) => hay.includes(t));
+    });
+  }, [effectiveMantras, searchQuery]);
+
+  // Select a Main Category Tab (switches Row 2 Sub-Tabs and loads its first Sub-Tab automatically)
+  const handleSelectMainTab = (tabId: string) => {
+    setActiveMainTabId(tabId);
+    const ids = effectiveTabAssignments[tabId] || [];
+    const firstId = ids.find((id) => mantrasById.has(id));
+    if (firstId) {
+      setActiveMantraId(firstId);
+    }
     setIsMeaningExpanded(false);
     setAllStanzasExpanded(false);
     setAiTranslationStatus("");
+  };
+
+  // Select a mantra heading tab / dropdown item (keeps active Main Tab if shared like #30)
+  const handleSelectMantraTab = (id: string) => {
+    setActiveMantraId(id);
+    const currentTabIds = effectiveTabAssignments[activeMainTabId] || [];
+    if (!currentTabIds.includes(id)) {
+      const matchedTabs = findMainTabsForMantra(id, effectiveTabAssignments);
+      if (matchedTabs.length > 0) {
+        setActiveMainTabId(matchedTabs[0]);
+      }
+    }
+    setIsMeaningExpanded(false);
+    setAllStanzasExpanded(false);
+    setAiTranslationStatus("");
+  };
+
+  // Jump to best-matching mantra when user dictates or presses Enter in the search box
+  const handleJumpToSearchMatch = (value: string) => {
+    const rawQ = String(value || "").toLowerCase().trim();
+    if (!rawQ) return;
+    const numMatch = rawQ.match(/(?:^|#|\s)(\d{1,2})(?:\s|$|[.,!?])/);
+    let matched: MantraItem | undefined;
+    if (numMatch) {
+      const num = parseInt(numMatch[1], 10);
+      matched = effectiveMantras.find((m) => m.orderNumber === num);
+    }
+    if (!matched) {
+      const cleaned = normalizeVoiceSearchQuery(value);
+      const q = cleaned || rawQ;
+      matched = effectiveMantras.find(
+        (m) =>
+          m.titleKn.toLowerCase().includes(q) ||
+          m.titleEn.toLowerCase().includes(q) ||
+          (m.titleSa || "").toLowerCase().includes(q) ||
+          m.deitySpecificNameKn.toLowerCase().includes(q) ||
+          m.deitySpecificNameEn.toLowerCase().includes(q)
+      );
+      if (!matched) {
+        const words = q.split(/\s+/).filter((w) => w.length >= 2);
+        if (words.length > 0) {
+          matched = effectiveMantras.find((m) => {
+            const hay = `${m.titleKn} ${m.titleEn} ${m.titleSa || ""} ${m.deitySpecificNameKn} ${m.deitySpecificNameEn} ${m.kannadaText}`.toLowerCase();
+            return words.some((w) => hay.includes(w));
+          });
+        }
+      }
+    }
+    if (matched) {
+      handleSelectMantraTab(matched.id);
+    }
   };
 
   // Toggle individual stanza meaning elaboration below that stanza
@@ -382,31 +631,18 @@ export default function App() {
     setIsMeaningExpanded(nextState);
   };
 
-  // Filtered mantras for the tab navigation
-  const filteredMantras = useMemo(() => {
-    return mantras.filter((m) => {
-      const matchesDeity = deityFilter === "all" || m.deityCategory === deityFilter;
-      if (!matchesDeity) return false;
-      if (!searchQuery.trim()) return true;
-      const q = searchQuery.toLowerCase();
-      return (
-        m.titleKn.toLowerCase().includes(q) ||
-        m.titleEn.toLowerCase().includes(q) ||
-        m.titleSa.toLowerCase().includes(q) ||
-        m.deitySpecificNameKn.toLowerCase().includes(q) ||
-        m.deitySpecificNameEn.toLowerCase().includes(q) ||
-        m.kannadaText.toLowerCase().includes(q)
-      );
-    });
-  }, [mantras, deityFilter, searchQuery]);
-
   const activeMantra = useMemo(() => {
     return (
-      mantras.find((m) => m.id === activeMantraId) ||
+      mantrasById.get(activeMantraId) ||
+      activeSubTabMantras[0] ||
       filteredMantras[0] ||
-      mantras[0]
+      effectiveMantras[0]
     );
-  }, [mantras, activeMantraId, filteredMantras]);
+  }, [mantrasById, activeMantraId, activeSubTabMantras, filteredMantras, effectiveMantras]);
+
+  const activeMantraMainTabIds = useMemo(() => {
+    return findMainTabsForMantra(activeMantra.id, effectiveTabAssignments);
+  }, [activeMantra.id, effectiveTabAssignments]);
 
   const activeDeityMeta =
     DEITY_VISUALS[activeMantra.deityCategory] || DEITY_VISUALS.ganesha;
@@ -503,7 +739,6 @@ export default function App() {
   const handleAddMantra = async (newMantra: MantraItem) => {
     setMantras((prev) => [...prev, newMantra]);
     setActiveMantraId(newMantra.id);
-    setDeityFilter("all");
     setIsMeaningExpanded(true);
 
     try {
@@ -515,6 +750,42 @@ export default function App() {
     } catch {
       // Saved in localStorage as fallback
     }
+  };
+
+  // Admin-only handlers to persist mantra edits and Main Tab assignments
+  const handleSaveMantraOverride = async (
+    mantraId: string,
+    override: MantraOverride | null
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const res = await saveMantraOverrideApi({
+      mantraId,
+      override: override as Record<string, any> | null,
+    });
+    if (!res.ok) return res;
+    if (res.mantraOverrides && typeof res.mantraOverrides === "object") {
+      setMantraOverrides(res.mantraOverrides as MantraOverridesMap);
+    } else {
+      setMantraOverrides((prev) => {
+        const next = { ...prev };
+        if (override === null) delete next[mantraId];
+        else next[mantraId] = override;
+        return next;
+      });
+    }
+    return { ok: true };
+  };
+
+  const handleSaveTabAssignments = async (
+    nextAssignments: TabAssignmentsMap
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const res = await saveTabAssignmentsApi({
+      tabAssignments: nextAssignments,
+    });
+    if (!res.ok) return res;
+    setSavedTabAssignments(
+      (res.tabAssignments as TabAssignmentsMap) || nextAssignments
+    );
+    return { ok: true };
   };
 
   // On-demand Gemini AI translation for the current mantra into the selected language
@@ -573,17 +844,21 @@ export default function App() {
   const activeIndexInFiltered = filteredMantras.findIndex(
     (m) => m.id === activeMantra.id
   );
+  const prevMantraItem =
+    activeIndexInFiltered > 0 ? filteredMantras[activeIndexInFiltered - 1] : null;
+  const nextMantraItem =
+    activeIndexInFiltered >= 0 && activeIndexInFiltered < filteredMantras.length - 1
+      ? filteredMantras[activeIndexInFiltered + 1]
+      : null;
+  const navBarLabels = getNavBarLabels(selectedLang);
   const handlePrevMantra = () => {
-    if (activeIndexInFiltered > 0) {
-      handleSelectMantraTab(filteredMantras[activeIndexInFiltered - 1].id);
+    if (prevMantraItem) {
+      handleSelectMantraTab(prevMantraItem.id);
     }
   };
   const handleNextMantra = () => {
-    if (
-      activeIndexInFiltered >= 0 &&
-      activeIndexInFiltered < filteredMantras.length - 1
-    ) {
-      handleSelectMantraTab(filteredMantras[activeIndexInFiltered + 1].id);
+    if (nextMantraItem) {
+      handleSelectMantraTab(nextMantraItem.id);
     }
   };
 
@@ -975,16 +1250,59 @@ export default function App() {
           </button>
         </div>
       )}
-      {/* Responsive Top Header: Clean 2-row non-overlapping mobile layout | Single-row 3-column desktop layout */}
-      <header className="sticky top-0 z-30 w-full bg-[#FBF8F3]/95 dark:bg-stone-950/95 backdrop-blur-xs border-b border-stone-200 dark:border-stone-800 px-2.5 sm:px-5 py-2 sm:py-2.5">
-        <div className="w-full flex flex-col gap-2 sm:grid sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center sm:gap-3">
-          {/* Brand Wordmark: Full centered top row on Mobile | Dead Center Column on Desktop */}
-          <div className="order-1 sm:order-2 sm:justify-self-center flex items-center justify-center px-1">
+      {/* Single-Line Top Header: Language (Left) | Title + Voice Search Mic (Center) | Theme & HIMANTH Logo (Right) */}
+      <header className="sticky top-0 z-30 w-full bg-[#FBF8F3]/95 dark:bg-stone-950/95 backdrop-blur-xs border-b border-stone-200 dark:border-stone-800 px-2.5 sm:px-4 py-1.5 sm:py-2">
+        <div className="w-full max-w-[1440px] mx-auto flex flex-wrap md:flex-nowrap items-center justify-between gap-2 sm:gap-3">
+          {/* Left: Language Selector (+ conditional AI Translate) */}
+          <div className="order-2 md:order-1 flex items-center gap-1.5 min-w-0 shrink-0">
+            <label
+              htmlFor="mainLanguageSelect"
+              className="flex items-center gap-1 text-xs font-bold text-stone-700 dark:text-stone-300 shrink-0"
+            >
+              <Languages className="w-4 h-4 text-[#9A3412] dark:text-amber-400" />
+              <span className="hidden xl:inline">ಭಾಷೆ / Language:</span>
+            </label>
+
+            <select
+              id="mainLanguageSelect"
+              value={selectedLang}
+              onChange={(e) =>
+                setSelectedLang(e.target.value as SupportedLanguageCode)
+              }
+              className="min-w-[140px] sm:min-w-[165px] max-w-[215px] px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#9A3412] cursor-pointer truncate"
+            >
+              {SUPPORTED_LANGUAGES.map((lang) => (
+                <option key={lang.code} value={lang.code}>
+                  {lang.nativeLabel} — {lang.label}
+                </option>
+              ))}
+            </select>
+
+            {selectedLang !== "kn" && (
+              <button
+                type="button"
+                onClick={handleAiTranslateActiveMantra}
+                disabled={isAiTranslatingCurrent}
+                className="px-2 py-1.5 text-xs font-medium rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-200 hover:border-[#9A3412] flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                title="Generate semantic translation in this language"
+              >
+                {isAiTranslatingCurrent ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#9A3412]" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5 text-[#9A3412] dark:text-amber-400" />
+                )}
+                <span className="hidden lg:inline">AI Translate</span>
+              </button>
+            )}
+          </div>
+
+          {/* Center: Brand Wordmark + Circular Voice Search Microphone Button */}
+          <div className="order-1 md:order-2 flex items-center justify-center min-w-0 flex-1 w-full md:w-auto">
             <a
               href="#top"
               onClick={(e) => {
                 e.preventDefault();
-                setDeityFilter("all");
+                handleSelectMainTab(MAIN_CATEGORY_TABS[0].id);
               }}
               className="text-base sm:text-xl md:text-2xl font-bold tracking-tight text-stone-900 dark:text-stone-100 font-serif-sacred whitespace-nowrap text-center leading-tight"
             >
@@ -992,227 +1310,206 @@ export default function App() {
             </a>
           </div>
 
-          {/* Mobile Row 2 (Language Left + Theme & Logo Right) | Desktop Columns 1 & 3 via sm:contents */}
-          <div className="order-2 flex items-center justify-between gap-2 sm:contents">
-            {/* Left: Language Selector (+ conditional AI Translate) */}
-            <div className="sm:order-1 sm:justify-self-start flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 sm:flex-initial">
-              <label
-                htmlFor="mainLanguageSelect"
-                className="flex items-center gap-1 text-xs font-semibold text-stone-700 dark:text-stone-300 shrink-0"
-              >
-                <Languages className="w-4 h-4 text-[#9A3412] dark:text-amber-400" />
-                <span className="hidden lg:inline">ಭಾಷೆ / Language:</span>
-              </label>
-
-              <select
-                id="mainLanguageSelect"
-                value={selectedLang}
-                onChange={(e) =>
-                  setSelectedLang(e.target.value as SupportedLanguageCode)
-                }
-                className="min-w-0 flex-1 sm:flex-initial sm:max-w-[185px] md:max-w-[210px] lg:max-w-none px-2 py-1.5 text-xs font-semibold rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#9A3412] cursor-pointer truncate"
-              >
-                {SUPPORTED_LANGUAGES.map((lang) => (
-                  <option key={lang.code} value={lang.code}>
-                    {lang.nativeLabel} — {lang.label}
-                  </option>
-                ))}
-              </select>
-
-              {selectedLang !== "kn" && (
-                <button
-                  type="button"
-                  onClick={handleAiTranslateActiveMantra}
-                  disabled={isAiTranslatingCurrent}
-                  className="px-2 py-1.5 text-xs font-medium rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-200 hover:border-[#9A3412] flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-                  title="Use Gemini AI to generate full semantic translation in this language"
-                >
-                  {isAiTranslatingCurrent ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#9A3412]" />
-                  ) : (
-                    <Sparkles className="w-3.5 h-3.5 text-[#9A3412] dark:text-amber-400" />
-                  )}
-                  <span className="hidden md:inline">AI Translate</span>
-                </button>
+          {/* Right: Theme Toggle + Full HIMANTH Logo Admin Control Button */}
+          <div className="order-3 flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setDarkMode(!darkMode)}
+              aria-label="Toggle Light or Dark Reading Theme"
+              className="p-1.5 sm:p-2 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-300 hover:text-stone-900 cursor-pointer shrink-0"
+              title="Toggle Light / Dark Sanctum Mode"
+            >
+              {darkMode ? (
+                <Sun className="w-4 h-4 text-amber-400" />
+              ) : (
+                <Moon className="w-4 h-4" />
               )}
-            </div>
+            </button>
 
-            {/* Right: Theme Toggle + Full HIMANTH Logo Admin Control Button (No Lock Icon) */}
-            <div className="sm:order-3 sm:justify-self-end flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setDarkMode(!darkMode)}
-                aria-label="Toggle Light or Dark Reading Theme"
-                className="p-1.5 sm:p-2 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-300 hover:text-stone-900 cursor-pointer shrink-0"
-                title="Toggle Light / Dark Sanctum Mode"
-              >
-                {darkMode ? (
-                  <Sun className="w-4 h-4 text-amber-400" />
-                ) : (
-                  <Moon className="w-4 h-4" />
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setIsHcmmModalOpen(true);
-                }}
-                aria-label="HIMANTH Admin Portal"
-                className="p-0.5 sm:p-1 rounded-lg bg-white/95 dark:bg-white/95 border border-stone-200 dark:border-stone-700 hover:border-[#9A3412] shadow-2xs transition-all flex items-center justify-center shrink-0 cursor-pointer"
-                title="HIMANTH"
-              >
-                <img
-                  src={HIMANTH_LOGO_DATA_URI}
-                  alt="HIMANTH"
-                  className="h-10 sm:h-11 w-auto max-w-none object-contain block"
-                />
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setIsHcmmModalOpen(true)}
+              aria-label="HIMANTH Admin Portal"
+              className="p-0.5 sm:p-1 rounded-lg bg-white/95 dark:bg-white/95 border border-stone-200 dark:border-stone-700 hover:border-[#9A3412] shadow-2xs transition-all flex items-center justify-center shrink-0 cursor-pointer"
+              title="HIMANTH"
+            >
+              <img
+                src={HIMANTH_LOGO_DATA_URI}
+                alt="HIMANTH"
+                className="h-8 sm:h-9 w-auto max-w-none object-contain block"
+              />
+            </button>
           </div>
         </div>
       </header>
 
-      {/* Scrollable Horizontal Mantra Heading Tabs Bar — Every Mantra is a Heading Tab */}
-      <section className="border-b border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 px-2.5 sm:px-6 lg:px-8 py-2 sm:py-2.5">
-        <div className="max-w-[1440px] mx-auto space-y-1.5">
-          <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-stone-500 dark:text-stone-400 text-center">
-            <span className="font-semibold text-stone-700 dark:text-stone-300">
-              ಮಂತ್ರ ಹೆಡಿಂಗ್ ಟ್ಯಾಬ್‌ಗಳು (Mantra Heading Tabs — Click any Mantra Heading Tab to Open &amp; Elaborate Meaning Below):
-            </span>
-            <span className="font-mono text-[#9A3412] dark:text-amber-400 font-bold">
-              #{activeMantra.orderNumber} · {mantras.length} Total
-            </span>
+
+
+      {/* Admin-Only Control Bar (Completely hidden in normal public view) */}
+      {isMediaAdminUnlocked && (
+        <div className="w-full bg-emerald-950 text-emerald-100 border-b border-emerald-700/60 px-3 sm:px-6 py-2">
+          <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="font-semibold flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />
+              <span>Admin Mode Unlocked — Edit controls visible across mantras, tabs &amp; images</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsMantraEditorOpen(true)}
+                className="px-2.5 py-1 rounded-md bg-emerald-800 hover:bg-emerald-700 text-white font-semibold inline-flex items-center gap-1 cursor-pointer border border-emerald-500/40"
+              >
+                <Pencil className="w-3 h-3" />
+                <span>Edit Active Mantra &amp; Tabs</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  openCustomMediaAdminModal(
+                    mainTabHeroSlotKey(activeMainTab.id),
+                    `${activeMainTab.labelEn} — Header Banner Images`
+                  )
+                }
+                className="px-2.5 py-1 rounded-md bg-amber-700 hover:bg-amber-600 text-white font-semibold inline-flex items-center gap-1 cursor-pointer border border-amber-400/40"
+              >
+                <ImagePlus className="w-3 h-3" />
+                <span>+ Main Tab Image</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMantraEditorOpen(false);
+                  lockAdminMedia();
+                }}
+                className="px-2.5 py-1 rounded-md bg-stone-800 hover:bg-red-800 text-stone-100 font-semibold inline-flex items-center gap-1 cursor-pointer border border-stone-600"
+              >
+                <Lock className="w-3 h-3" />
+                <span>Exit Admin Mode</span>
+              </button>
+            </div>
           </div>
+        </div>
+      )}
+
+      {/* Word / Excel-Style Two-Row Top Tab Navigation (Zero Horizontal Scrolling) */}
+      <nav
+        aria-label="Mantra Category and Sub-Tab Navigation"
+        className="w-full bg-[#ECE5D8] dark:bg-stone-900 border-b border-stone-300 dark:border-stone-700"
+      >
+        {/* Row 1 — All Main Category Tabs + Devi Purana & Kunjika in ONE Single Line on Desktop (No Wrap, No Horizontal Scroll) */}
+        <div className="max-w-[1440px] mx-auto px-1.5 sm:px-3 lg:px-4 pt-1.5">
           <div
             role="tablist"
-            aria-label="Mantra Heading Tabs"
-            className="flex items-center gap-2 overflow-x-auto pb-1.5 pt-0.5"
+            aria-label="Main Category Tabs"
+            className="flex flex-wrap lg:flex-nowrap items-stretch gap-1"
           >
-            {filteredMantras.map((item) => {
-              const isSelected = item.id === activeMantra.id;
-              const headingTitle = getMantraTitle(item);
+            {MAIN_CATEGORY_TABS.map((tab) => {
+              const isActive = tab.id === activeMainTab.id;
+              const flexClass = MAIN_TAB_FLEX_CLASSES[tab.id] || "lg:flex-1";
+              const tabLabel = getMainTabLabel(tab, selectedLang);
+              const keepSinglePhrase = tab.id === "daily-mantras";
               return (
                 <button
-                  key={item.id}
+                  key={tab.id}
                   role="tab"
-                  aria-selected={isSelected}
+                  aria-selected={isActive}
                   type="button"
-                  onClick={() => handleSelectMantraTab(item.id)}
-                  className={`px-3.5 py-2 rounded-xl border text-left transition-all flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
-                    isSelected
-                      ? "bg-[#9A3412] text-white border-[#9A3412] font-bold shadow-xs"
-                      : "bg-[#FBF8F3] dark:bg-stone-800 text-stone-800 dark:text-stone-200 border-stone-200 dark:border-stone-700 hover:border-[#9A3412]"
+                  title={tabLabel}
+                  onClick={() => handleSelectMainTab(tab.id)}
+                  className={`flex items-center justify-center text-center min-h-[40px] lg:min-h-[48px] px-2 lg:px-1 py-1.5 text-[10.5px] xl:text-[11.5px] leading-[1.18] rounded-t-lg border border-b-0 transition-colors cursor-pointer min-w-0 font-serif-sacred ${
+                    keepSinglePhrase
+                      ? "whitespace-nowrap"
+                      : "whitespace-normal break-words"
+                  } ${flexClass} ${
+                    isActive
+                      ? "bg-[#9A3412] text-white border-[#9A3412] font-bold shadow-xs relative z-10"
+                      : "bg-[#F7F2E8] dark:bg-stone-800 text-stone-800 dark:text-stone-200 border-stone-300 dark:border-stone-700 hover:bg-white dark:hover:bg-stone-700 hover:text-[#9A3412] dark:hover:text-amber-300 font-semibold"
                   }`}
                 >
-                  <span
-                    className={`font-mono text-xs font-bold ${
-                      isSelected ? "text-amber-200" : "text-[#9A3412] dark:text-amber-400"
-                    }`}
-                  >
-                    #{String(item.orderNumber).padStart(2, "0")}
-                  </span>
-                  <span className="text-xs sm:text-sm font-serif-sacred">
-                    {headingTitle}
-                  </span>
+                  {tabLabel}
                 </button>
+              );
+            })}
+            {EXTERNAL_MAIN_NAV_LINKS.map((ext) => {
+              const flexClass = MAIN_TAB_FLEX_CLASSES[ext.id] || "lg:flex-1";
+              const extLabel = getExternalNavTabLabel(ext, selectedLang);
+              return (
+                <a
+                  key={ext.id}
+                  href={ext.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={`${extLabel} — ${ext.title}`}
+                  className={`flex items-center justify-center text-center min-h-[40px] lg:min-h-[48px] px-2 lg:px-1 py-1.5 text-[10.5px] xl:text-[11.5px] leading-[1.18] rounded-t-lg border border-b-0 transition-colors cursor-pointer whitespace-nowrap min-w-0 font-serif-sacred font-semibold bg-[#F7F2E8] dark:bg-stone-800 text-[#7C2D12] dark:text-amber-300 border-stone-300 dark:border-stone-700 hover:bg-white dark:hover:bg-stone-700 hover:text-[#9A3412] dark:hover:text-amber-200 no-underline ${flexClass}`}
+                >
+                  {extLabel}
+                </a>
               );
             })}
           </div>
         </div>
-      </section>
 
-      {/* Centered Deity Selection Bar (Moved Below Heading Tabs) */}
-      <section className="border-b border-stone-200 dark:border-stone-800 bg-[#FBF8F3] dark:bg-stone-950 px-2.5 sm:px-6 lg:px-8 py-2 sm:py-2.5">
-        <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-center gap-3 sm:gap-6">
-          <nav className="flex flex-wrap items-center justify-center gap-3 sm:gap-6 text-xs sm:text-sm font-medium text-stone-600 dark:text-stone-400">
-            <button
-              type="button"
-              onClick={() => setDeityFilter("all")}
-              className={`hover:text-stone-900 dark:hover:text-stone-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer pb-0.5 ${
-                deityFilter === "all"
-                  ? "text-[#9A3412] dark:text-amber-400 border-b-2 border-[#9A3412] dark:border-amber-400 font-semibold"
-                  : ""
-              }`}
-            >
-              ಸಮಸ್ತ ಮಂತ್ರಗಳು ({mantras.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setDeityFilter("ganesha");
-                const first = mantras.find((m) => m.deityCategory === "ganesha");
-                if (first) handleSelectMantraTab(first.id);
-              }}
-              className={`hover:text-stone-900 dark:hover:text-stone-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer pb-0.5 ${
-                deityFilter === "ganesha"
-                  ? "text-[#9A3412] dark:text-amber-400 border-b-2 border-[#9A3412] dark:border-amber-400 font-semibold"
-                  : ""
-              }`}
-            >
-              ಗಣಪತಿ (Ganesha)
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setDeityFilter("shiva");
-                const first = mantras.find((m) => m.deityCategory === "shiva");
-                if (first) handleSelectMantraTab(first.id);
-              }}
-              className={`hover:text-stone-900 dark:hover:text-stone-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer pb-0.5 ${
-                deityFilter === "shiva"
-                  ? "text-[#9A3412] dark:text-amber-400 border-b-2 border-[#9A3412] dark:border-amber-400 font-semibold"
-                  : ""
-              }`}
-            >
-              ಶಿವ (Shiva)
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setDeityFilter("devi");
-                const first = mantras.find((m) => m.deityCategory === "devi");
-                if (first) handleSelectMantraTab(first.id);
-              }}
-              className={`hover:text-stone-900 dark:hover:text-stone-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer pb-0.5 ${
-                deityFilter === "devi"
-                  ? "text-[#9A3412] dark:text-amber-400 border-b-2 border-[#9A3412] dark:border-amber-400 font-semibold"
-                  : ""
-              }`}
-            >
-              ದೇವಿ (Devi)
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setDeityFilter("saraswati_lakshmi");
-                const first = mantras.find((m) => m.deityCategory === "saraswati_lakshmi");
-                if (first) handleSelectMantraTab(first.id);
-              }}
-              className={`hover:text-stone-900 dark:hover:text-stone-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer pb-0.5 ${
-                deityFilter === "saraswati_lakshmi"
-                  ? "text-[#9A3412] dark:text-amber-400 border-b-2 border-[#9A3412] dark:border-amber-400 font-semibold"
-                  : ""
-              }`}
-            >
-              ಗಾಯತ್ರಿ · ಸರಸ್ವತಿ · ಲಕ್ಷ್ಮಿ
-            </button>
-          </nav>
+        {/* Row 2 — Properly Arranged Uniform Grid of Sub-Tabs (Selected Language, NO # numbers, Zero Horizontal Scroll) */}
+        <div className="w-full bg-white dark:bg-stone-950 border-t-2 border-[#9A3412]">
+          <div className="max-w-[1440px] mx-auto px-2 sm:px-4 py-2.5">
+            {activeSubTabMantras.length > 0 ? (
+              <div
+                role="tablist"
+                aria-label={`${getMainTabLabel(activeMainTab, selectedLang)} Sub-Tabs`}
+                className={
+                  activeSubTabMantras.length === 1
+                    ? "grid grid-cols-1 sm:grid-cols-[minmax(200px,auto)] justify-start gap-2"
+                    : activeSubTabMantras.length === 2
+                    ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[repeat(2,minmax(220px,340px))] gap-2"
+                    : activeSubTabMantras.length <= 5
+                    ? "grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2"
+                    : "grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-2"
+                }
+              >
+                {activeSubTabMantras.map((item) => {
+                  const isSubSelected = item.id === activeMantra.id;
+                  const cleanTitle = stripLeadingOrderMarker(getMantraTitle(item));
+                  return (
+                    <button
+                      key={`${activeMainTab.id}__${item.id}`}
+                      role="tab"
+                      aria-selected={isSubSelected}
+                      type="button"
+                      title={cleanTitle}
+                      onClick={() => handleSelectMantraTab(item.id)}
+                      className={`w-full h-full min-h-[40px] px-2.5 py-2 text-xs sm:text-[12.5px] leading-[1.28] rounded-md border transition-all cursor-pointer whitespace-normal break-words flex items-center justify-center text-center font-serif-sacred ${
+                        isSubSelected
+                          ? "bg-[#9A3412]/12 dark:bg-amber-500/20 text-[#7C2D12] dark:text-amber-200 border-[#9A3412] dark:border-amber-400 font-bold shadow-2xs ring-1 ring-[#9A3412]/30 dark:ring-amber-400/30"
+                          : "bg-[#FBF8F3] dark:bg-stone-900 text-stone-800 dark:text-stone-200 border-stone-300/90 dark:border-stone-700 hover:border-[#9A3412]/70 hover:bg-amber-50/70 dark:hover:bg-stone-800"
+                      }`}
+                    >
+                      <span className="line-clamp-2">{cleanTitle}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <span className="text-xs text-stone-500 dark:text-stone-400 py-1 px-2 block">
+                No mantras currently assigned to this category.
+              </span>
+            )}
+          </div>
         </div>
-      </section>
+      </nav>
 
-      {/* Main Full-Width Sacred Sanctum Workspace (Sidebar removed; Top Mantra Dropdown + Full-Width Stotras & Stanzas) */}
+      {/* Main Full-Width Sacred Sanctum Workspace (Dropdown #00–#59 + Full-Width Stotras & Stanzas) */}
       <main className="max-w-[1440px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 flex-1 flex flex-col gap-5">
-        {/* Top Mantra Dropdown Selector + Search + Admin Image Management Bar */}
-        <section className="w-full bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-2xl p-3 sm:p-4 shadow-2xs">
-          <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-3">
+        {/* Top Mantra Dropdown Selector + Search + Quick Navigation Bar */}
+        <section className="w-full bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-2xl px-3.5 py-3 sm:px-4 sm:py-3.5 shadow-xs">
+          <div className="flex flex-col lg:flex-row lg:items-center gap-2.5 lg:gap-3">
             {/* Dropdown Box for Selecting Any Mantra */}
-            <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center gap-2">
+            <div className="w-full lg:flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2.5">
               <label
                 htmlFor="topMantraDropdown"
-                className="text-xs font-bold text-[#9A3412] dark:text-amber-400 whitespace-nowrap shrink-0"
+                className="text-xs sm:text-[13px] font-bold text-[#9A3412] dark:text-amber-400 whitespace-nowrap shrink-0 flex items-center gap-1.5"
               >
-                ಮಂತ್ರ ಆಯ್ಕೆ / Select Mantra ({filteredMantras.length}):
+                <span aria-hidden="true">📜</span>
+                <span>ಮಂತ್ರ ಆಯ್ಕೆ / Select Mantra ({filteredMantras.length}):</span>
               </label>
               <select
                 id="topMantraDropdown"
@@ -1223,7 +1520,7 @@ export default function App() {
                     : filteredMantras[0]?.id || activeMantra.id
                 }
                 onChange={(e) => handleSelectMantraTab(e.target.value)}
-                className="flex-1 min-w-0 px-3 py-2 text-xs sm:text-sm font-semibold font-serif-sacred rounded-xl border border-stone-300 dark:border-stone-700 bg-[#FBF8F3] dark:bg-stone-800 text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#9A3412] cursor-pointer"
+                className="w-full sm:flex-1 min-w-0 h-[42px] px-3 pr-8 text-[13px] sm:text-sm font-semibold font-serif-sacred leading-snug rounded-xl border-[1.5px] border-stone-400/80 dark:border-stone-600 bg-[#FBF8F3] dark:bg-stone-800 text-stone-900 dark:text-stone-100 shadow-2xs hover:border-[#9A3412]/80 focus:outline-none focus:border-[#9A3412] focus:ring-2 focus:ring-[#9A3412]/20 dark:focus:border-amber-400 dark:focus:ring-amber-400/20 cursor-pointer"
               >
                 {filteredMantras.length > 0 ? (
                   filteredMantras.map((item) => (
@@ -1239,82 +1536,124 @@ export default function App() {
               </select>
             </div>
 
-            {/* Search Input */}
-            <div className="relative w-full lg:w-[240px] shrink-0">
-              <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="ಮಂತ್ರ ಹುಡುಕಿ / Search..."
-                className="w-full pl-8 pr-3 py-2 text-xs rounded-xl border border-stone-300 dark:border-stone-700 bg-[#FBF8F3] dark:bg-stone-800 text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#9A3412]"
-              />
-            </div>
+            {/* Search Input + Quick Prev/Next Controls */}
+            <div className="w-full lg:w-auto flex flex-col sm:flex-row sm:items-center gap-2 shrink-0">
+              <div className="relative w-full sm:flex-1 lg:w-[230px] lg:flex-none">
+                <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="search"
+                  inputMode="search"
+                  autoComplete="off"
+                  aria-label="Search mantras by name, deity, or number (supports voice input)"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setSearchQuery(val);
+                  }}
+                  onInput={(e) => {
+                    const val = (e.currentTarget as HTMLInputElement).value;
+                    setSearchQuery(val);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleJumpToSearchMatch(searchQuery);
+                    }
+                  }}
+                  placeholder="ಮಂತ್ರ ಹುಡುಕಿ / Search..."
+                  className="w-full h-[42px] pl-8 pr-3 text-xs sm:text-[13px] rounded-xl border-[1.5px] border-stone-300 dark:border-stone-700 bg-[#FBF8F3] dark:bg-stone-800 text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#9A3412] focus:ring-2 focus:ring-[#9A3412]/20"
+                />
+              </div>
 
-            {/* Quick Prev/Next & Admin Image Upload Lock/Unlock Button */}
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {searchQuery.trim() && (
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                {searchQuery.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery("");
+                    }}
+                    className="h-[42px] px-3 text-xs font-semibold rounded-xl border-[1.5px] border-stone-300 dark:border-stone-700 text-[#9A3412] dark:text-amber-400 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer whitespace-nowrap"
+                  >
+                    Reset
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => {
-                    setSearchQuery("");
-                    setDeityFilter("all");
-                  }}
-                  className="px-2.5 py-2 text-xs font-semibold rounded-xl border border-stone-300 dark:border-stone-700 text-[#9A3412] dark:text-amber-400 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer"
+                  onClick={handlePrevMantra}
+                  disabled={activeIndexInFiltered <= 0}
+                  className="h-[42px] px-3 text-xs font-semibold rounded-xl border-[1.5px] border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 hover:border-[#9A3412]/60 disabled:opacity-40 inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                 >
-                  Reset
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <span>Prev</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={handleNextMantra}
+                  disabled={
+                    activeIndexInFiltered < 0 ||
+                    activeIndexInFiltered >= filteredMantras.length - 1
+                  }
+                  className="h-[42px] px-3 text-xs font-semibold rounded-xl border-[1.5px] border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 hover:border-[#9A3412]/60 disabled:opacity-40 inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                >
+                  <span>Next</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              {isMediaAdminUnlocked && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openCustomMediaAdminModal(
+                        customMediaSlotKey(activeMantra.id, "hero"),
+                        `${getMantraTitle(activeMantra)} · ಮುಖ್ಯ ಚಿತ್ರ (Hero)`
+                      )
+                    }
+                    className="h-[42px] px-3 text-xs font-semibold rounded-xl border inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors bg-emerald-700 hover:bg-emerald-800 text-white border-emerald-600"
+                    title="Manage Hero Images & Videos"
+                  >
+                    <ImagePlus className="w-3.5 h-3.5" />
+                    <span>Manage Hero Media</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsMantraEditorOpen(true)}
+                    className="h-[42px] px-3 text-xs font-semibold rounded-xl border inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors bg-[#9A3412] hover:bg-[#7C2D12] text-white border-[#9A3412]"
+                    title="Edit Mantra Title, Text, Meanings & Tab Assignments"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    <span>Edit Mantra</span>
+                  </button>
+                </>
               )}
-              <button
-                type="button"
-                onClick={handlePrevMantra}
-                disabled={activeIndexInFiltered <= 0}
-                className="px-2.5 py-2 text-xs font-semibold rounded-xl border border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 disabled:opacity-40 inline-flex items-center gap-1 cursor-pointer"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-                <span>Prev</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleNextMantra}
-                disabled={
-                  activeIndexInFiltered < 0 ||
-                  activeIndexInFiltered >= filteredMantras.length - 1
-                }
-                className="px-2.5 py-2 text-xs font-semibold rounded-xl border border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 disabled:opacity-40 inline-flex items-center gap-1 cursor-pointer"
-              >
-                <span>Next</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  openCustomMediaAdminModal(
-                    customMediaSlotKey(activeMantra.id, "hero"),
-                    `${getMantraTitle(activeMantra)} · ಮುಖ್ಯ ಚಿತ್ರ (Hero)`
-                  )
-                }
-                className={`px-3 py-2 text-xs font-semibold rounded-xl border inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
-                  isMediaAdminUnlocked
-                    ? "bg-emerald-700 hover:bg-emerald-800 text-white border-emerald-600"
-                    : "bg-[#9A3412]/10 hover:bg-[#9A3412] text-[#9A3412] dark:text-amber-300 hover:text-white border-[#9A3412]/40"
-                }`}
-                title="ಪಾಸ್‌ವರ್ಡ್ ನಮೂದಿಸಿ ಚಿತ್ರಗಳನ್ನು ಸೇರಿಸಿ/ತೆಗೆಯಿರಿ / Password-protected image upload"
-              >
-                {isMediaAdminUnlocked ? (
-                  <Unlock className="w-3.5 h-3.5" />
-                ) : (
-                  <Lock className="w-3.5 h-3.5" />
-                )}
-                <span>
-                  {isMediaAdminUnlocked
-                    ? "ಚಿತ್ರ/ವಿಡಿಯೋ ನಿರ್ವಹಣೆ (Unlocked)"
-                    : "ಚಿತ್ರ/ವಿಡಿಯೋ ಸೇರಿಸಿ"}
-                </span>
-              </button>
+              </div>
             </div>
           </div>
         </section>
+
+        {/* Admin-Only Unassigned Entry Notice (Hidden from Public Visitors) */}
+        {isMediaAdminUnlocked && activeMantraMainTabIds.length === 0 && (
+          <div className="rounded-xl border border-amber-400 bg-amber-50 dark:bg-amber-950/40 dark:border-amber-600/50 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200">
+            <span>
+              Admin note: This entry (#{String(activeMantra.orderNumber).padStart(2, "0")}) is not currently assigned to any Main Tab. It remains accessible in the dropdown and can be assigned below.
+            </span>
+            <button
+              type="button"
+              onClick={() => setIsMantraEditorOpen(true)}
+              className="px-2.5 py-1 rounded-md bg-amber-700 hover:bg-amber-800 text-white font-semibold cursor-pointer"
+            >
+              Assign to Main Tab
+            </button>
+          </div>
+        )}
+
+        {/* Optional Main Tab Header Image Carousel (Hidden completely in public view when empty) */}
+        <SacredMediaCarouselSlot
+          slotKey={mainTabHeroSlotKey(activeMainTab.id)}
+          slotLabel={`${activeMainTab.labelEn} — Header Banner`}
+          variant="hero"
+          hasBuiltInDefault={false}
+          hideEmptyShell={true}
+        />
 
         {/* Full-Width Mantra Content Workspace */}
         <section className="w-full min-w-0 space-y-6">
@@ -1329,6 +1668,11 @@ export default function App() {
                     slotLabel={`${getMantraTitle(activeMantra)} · ಮುಖ್ಯ ಚಿತ್ರ`}
                     variant="hero"
                     defaultCaptionKn={`${activeDeityMeta.invocationKn} — ${activeMantra.deitySpecificNameKn}`}
+                    builtInSlides={
+                      activeMantra.id === "bilvashtakam"
+                        ? BILVA_HERO_CAROUSEL_SLIDES
+                        : undefined
+                    }
                   >
                     {!failedImages[activeHeroImageUrl] ? (
                       <SacredHeroImageCard
@@ -1388,8 +1732,8 @@ export default function App() {
                       </div>
                     </div>
 
-                    {/* Line 2: English/Sanskrit Subtitle + Prev/Next & Font Size Controls */}
-                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-stone-200/80 dark:border-stone-800">
+                    {/* Line 2: English/Sanskrit Subtitle + Previous / Font Scale / Present / Next Mantra Name Strip */}
+                    <div className="flex flex-col gap-2.5 pt-2 border-t border-stone-200/80 dark:border-stone-800">
                       <div className="text-xs sm:text-sm text-stone-600 dark:text-stone-300 font-medium">
                         {activeMantra.titleEn} · {activeMantra.titleSa}
                         {activeMantra.authorOrSourceKn ? (
@@ -1402,37 +1746,38 @@ export default function App() {
                         ) : null}
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={handlePrevMantra}
-                            disabled={activeIndexInFiltered <= 0}
-                            className="px-2.5 py-1 text-xs font-medium rounded-lg border border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 disabled:opacity-40 flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-                          >
-                            <ChevronLeft className="w-3.5 h-3.5" />
-                            <span>ಹಿಂದಿನ ಮಂತ್ರ (Prev)</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handleNextMantra}
-                            disabled={
-                              activeIndexInFiltered < 0 ||
-                              activeIndexInFiltered >= filteredMantras.length - 1
-                            }
-                            className="px-2.5 py-1 text-xs font-medium rounded-lg border border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 disabled:opacity-40 flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-                          >
-                            <span>ಮುಂದಿನ ಮಂತ್ರ (Next)</span>
-                            <ChevronRight className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+                      <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_minmax(0,1fr)] items-stretch gap-2">
+                        {/* Left Rectangle: Previous Mantra Name (clickable) */}
+                        <button
+                          type="button"
+                          onClick={handlePrevMantra}
+                          disabled={!prevMantraItem}
+                          title={
+                            prevMantraItem
+                              ? stripLeadingOrderMarker(getMantraTitle(prevMantraItem))
+                              : navBarLabels.firstMantra
+                          }
+                          className="min-w-0 px-3 py-2 rounded-lg border border-stone-300 dark:border-stone-700 bg-[#FBF8F3] dark:bg-stone-800 text-left hover:border-[#9A3412] hover:bg-amber-50/70 dark:hover:bg-stone-700/80 disabled:opacity-45 disabled:cursor-not-allowed flex items-center gap-2 transition-colors cursor-pointer"
+                        >
+                          <ChevronLeft className="w-4 h-4 text-[#9A3412] dark:text-amber-400 shrink-0" />
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[10px] font-bold uppercase tracking-wide text-stone-500 dark:text-stone-400 leading-tight">
+                              {navBarLabels.prev}
+                            </div>
+                            <div className="text-xs sm:text-[13px] font-semibold font-serif-sacred text-stone-900 dark:text-stone-100 leading-snug line-clamp-2 break-words">
+                              {prevMantraItem
+                                ? stripLeadingOrderMarker(getMantraTitle(prevMantraItem))
+                                : navBarLabels.firstMantra}
+                            </div>
+                          </div>
+                        </button>
 
-                        {/* Font Scale Controls */}
-                        <div className="flex items-center gap-1 bg-stone-100 dark:bg-stone-800 p-1 rounded-lg">
+                        {/* Font Scale Controls (kept between Prev and Present) */}
+                        <div className="flex items-center justify-center gap-1 bg-stone-100 dark:bg-stone-800 p-1 rounded-lg border border-stone-200 dark:border-stone-700 shrink-0">
                           <button
                             type="button"
                             onClick={() => setFontScale("normal")}
-                            className={`px-2 py-0.5 text-xs rounded font-medium cursor-pointer ${
+                            className={`px-2 py-1 text-xs rounded font-medium cursor-pointer ${
                               fontScale === "normal"
                                 ? "bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-2xs"
                                 : "text-stone-600 dark:text-stone-400"
@@ -1443,7 +1788,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => setFontScale("large")}
-                            className={`px-2 py-0.5 text-xs rounded font-medium cursor-pointer ${
+                            className={`px-2 py-1 text-xs rounded font-medium cursor-pointer ${
                               fontScale === "large"
                                 ? "bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-2xs"
                                 : "text-stone-600 dark:text-stone-400"
@@ -1454,7 +1799,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => setFontScale("xlarge")}
-                            className={`px-2 py-0.5 text-xs rounded font-medium cursor-pointer ${
+                            className={`px-2 py-1 text-xs rounded font-medium cursor-pointer ${
                               fontScale === "xlarge"
                                 ? "bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-2xs"
                                 : "text-stone-600 dark:text-stone-400"
@@ -1463,6 +1808,44 @@ export default function App() {
                             A+
                           </button>
                         </div>
+
+                        {/* Middle Rectangle: Present / Current Mantra Name */}
+                        <div
+                          title={stripLeadingOrderMarker(getMantraTitle(activeMantra))}
+                          className="min-w-0 px-3 py-2 rounded-lg border border-[#9A3412] dark:border-amber-400/80 bg-[#9A3412]/10 dark:bg-amber-500/15 flex flex-col justify-center text-center"
+                        >
+                          <div className="text-[10px] font-bold uppercase tracking-wide text-[#9A3412] dark:text-amber-300 leading-tight">
+                            {navBarLabels.current}
+                          </div>
+                          <div className="text-xs sm:text-[13px] font-bold font-serif-sacred text-[#7C2D12] dark:text-amber-100 leading-snug line-clamp-2 break-words">
+                            {stripLeadingOrderMarker(getMantraTitle(activeMantra))}
+                          </div>
+                        </div>
+
+                        {/* Right Rectangle: Next Mantra Name (clickable) */}
+                        <button
+                          type="button"
+                          onClick={handleNextMantra}
+                          disabled={!nextMantraItem}
+                          title={
+                            nextMantraItem
+                              ? stripLeadingOrderMarker(getMantraTitle(nextMantraItem))
+                              : navBarLabels.lastMantra
+                          }
+                          className="min-w-0 px-3 py-2 rounded-lg border border-stone-300 dark:border-stone-700 bg-[#FBF8F3] dark:bg-stone-800 text-right hover:border-[#9A3412] hover:bg-amber-50/70 dark:hover:bg-stone-700/80 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-end gap-2 transition-colors cursor-pointer"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[10px] font-bold uppercase tracking-wide text-stone-500 dark:text-stone-400 leading-tight">
+                              {navBarLabels.next}
+                            </div>
+                            <div className="text-xs sm:text-[13px] font-semibold font-serif-sacred text-stone-900 dark:text-stone-100 leading-snug line-clamp-2 break-words">
+                              {nextMantraItem
+                                ? stripLeadingOrderMarker(getMantraTitle(nextMantraItem))
+                                : navBarLabels.lastMantra}
+                            </div>
+                          </div>
+                          <ChevronRight className="w-4 h-4 text-[#9A3412] dark:text-amber-400 shrink-0" />
+                        </button>
                       </div>
                     </div>
                   </div>
@@ -1530,33 +1913,51 @@ export default function App() {
                   () => setIsMeaningExpanded(!isMeaningExpanded)
                 )}
 
-                {/* Bottom Card 2 Previous / Next Tab Navigation */}
-                <div className="pt-5 mt-2 border-t border-stone-200 dark:border-stone-800 flex flex-wrap items-center justify-between gap-3">
+                {/* Bottom Card 2 Previous / Present / Next Tab Navigation */}
+                <div className="pt-5 mt-2 border-t border-stone-200 dark:border-stone-800 grid grid-cols-1 md:grid-cols-3 gap-2.5 items-stretch">
                   <button
                     type="button"
                     onClick={handlePrevMantra}
-                    disabled={activeIndexInFiltered <= 0}
-                    className="px-4 py-2 text-xs sm:text-sm font-semibold rounded-xl border border-stone-300 dark:border-stone-700 bg-[#FBF8F3] dark:bg-stone-800 text-stone-800 dark:text-stone-200 hover:border-[#9A3412] hover:text-[#9A3412] dark:hover:text-amber-400 disabled:opacity-40 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    disabled={!prevMantraItem}
+                    className="min-w-0 px-3.5 py-2.5 rounded-xl border border-stone-300 dark:border-stone-700 bg-[#FBF8F3] dark:bg-stone-800 text-stone-800 dark:text-stone-200 hover:border-[#9A3412] hover:text-[#9A3412] dark:hover:text-amber-400 disabled:opacity-45 inline-flex items-center gap-2 transition-colors cursor-pointer text-left"
                   >
-                    <ChevronLeft className="w-4 h-4" />
-                    <span>ಹಿಂದಿನ ಮಂತ್ರ (Prev)</span>
+                    <ChevronLeft className="w-4 h-4 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[10px] font-bold uppercase tracking-wide text-stone-500 dark:text-stone-400">
+                        {navBarLabels.prev}
+                      </div>
+                      <div className="text-xs sm:text-sm font-semibold font-serif-sacred line-clamp-1">
+                        {prevMantraItem
+                          ? stripLeadingOrderMarker(getMantraTitle(prevMantraItem))
+                          : navBarLabels.firstMantra}
+                      </div>
+                    </div>
                   </button>
-                  <span className="text-xs font-mono text-stone-500 dark:text-stone-400">
-                    #{String(activeMantra.orderNumber).padStart(2, "0")} ·{" "}
-                    {activeIndexInFiltered >= 0 ? activeIndexInFiltered + 1 : 1} /{" "}
-                    {filteredMantras.length}
-                  </span>
+                  <div className="px-3.5 py-2 rounded-xl border border-[#9A3412]/50 dark:border-amber-400/50 bg-[#9A3412]/8 dark:bg-amber-500/10 flex flex-col items-center justify-center text-center min-w-0">
+                    <span className="text-[10px] font-bold uppercase tracking-wide text-[#9A3412] dark:text-amber-300">
+                      {navBarLabels.current} · #{String(activeMantra.orderNumber).padStart(2, "0")} ({activeIndexInFiltered >= 0 ? activeIndexInFiltered + 1 : 1}/{filteredMantras.length})
+                    </span>
+                    <span className="text-xs sm:text-sm font-bold font-serif-sacred text-stone-900 dark:text-stone-100 line-clamp-1">
+                      {stripLeadingOrderMarker(getMantraTitle(activeMantra))}
+                    </span>
+                  </div>
                   <button
                     type="button"
                     onClick={handleNextMantra}
-                    disabled={
-                      activeIndexInFiltered < 0 ||
-                      activeIndexInFiltered >= filteredMantras.length - 1
-                    }
-                    className="px-4 py-2 text-xs sm:text-sm font-semibold rounded-xl border border-stone-300 dark:border-stone-700 bg-[#FBF8F3] dark:bg-stone-800 text-stone-800 dark:text-stone-200 hover:border-[#9A3412] hover:text-[#9A3412] dark:hover:text-amber-400 disabled:opacity-40 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    disabled={!nextMantraItem}
+                    className="min-w-0 px-3.5 py-2.5 rounded-xl border border-stone-300 dark:border-stone-700 bg-[#FBF8F3] dark:bg-stone-800 text-stone-800 dark:text-stone-200 hover:border-[#9A3412] hover:text-[#9A3412] dark:hover:text-amber-400 disabled:opacity-45 inline-flex items-center justify-end gap-2 transition-colors cursor-pointer text-right"
                   >
-                    <span>ಮುಂದಿನ ಮಂತ್ರ (Next)</span>
-                    <ChevronRight className="w-4 h-4" />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[10px] font-bold uppercase tracking-wide text-stone-500 dark:text-stone-400">
+                        {navBarLabels.next}
+                      </div>
+                      <div className="text-xs sm:text-sm font-semibold font-serif-sacred line-clamp-1">
+                        {nextMantraItem
+                          ? stripLeadingOrderMarker(getMantraTitle(nextMantraItem))
+                          : navBarLabels.lastMantra}
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 shrink-0" />
                   </button>
                 </div>
               </div>
@@ -1583,15 +1984,29 @@ export default function App() {
       <HcmmCodeVaultModal
         isOpen={isHcmmModalOpen}
         onClose={() => setIsHcmmModalOpen(false)}
-        mantras={mantras}
+        mantras={effectiveMantras}
         onAddMantra={handleAddMantra}
         customMediaMap={customMediaMap}
         hiddenDefaultSlots={hiddenDefaultSlots}
+        mantraOverrides={mantraOverrides}
+        tabAssignments={effectiveTabAssignments}
       />
       {/* Full-Page Zoom & Password-Protected 4K Image Download Modal */}
       <SacredImageZoomModal />
       {/* Password-Protected Custom Image Upload & Carousel Manager Modal */}
       <CustomMediaAdminModal />
+      {/* Admin-Only Mantra & Tab Assignment Editor Modal */}
+      {isMediaAdminUnlocked && (
+        <AdminMantraEditorModal
+          isOpen={isMantraEditorOpen}
+          onClose={() => setIsMantraEditorOpen(false)}
+          mantra={activeMantra}
+          hasOverride={Boolean(mantraOverrides[activeMantra.id])}
+          tabAssignments={effectiveTabAssignments}
+          onSaveOverride={handleSaveMantraOverride}
+          onSaveTabAssignments={handleSaveTabAssignments}
+        />
+      )}
     </div>
     </PilgrimageMapsProvider>
   );

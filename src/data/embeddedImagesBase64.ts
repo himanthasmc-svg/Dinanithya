@@ -384,8 +384,18 @@ export const SHIVASHTAKAM_PORTRAITS_B64: string[] = [
   "/deity-art/shivashtakam_6_nandi_trishula.jpg",
   "/deity-art/shivashtakam_7_sharad_chandra.jpg",
   "/deity-art/shivashtakam_8_kamadahana.jpg",
-  "/deity-art/shivashtakam_9_morning_family.jpg",
+  "/deity-art/shivashtakam_morning_prosperity.jpg",
   "/deity-art/shivashtakam_10_purnamadah.jpg",
+];
+export const BILVA_SHIVALINGA_CAROUSEL_B64: string[] = [
+  "/deity-art/bilva_shivalinga_hero.jpg",
+  "/deity-art/bilva_trifoliate_close.jpg",
+  "/deity-art/bilva_nandi_shivalinga.jpg",
+  "/deity-art/bilva_saligrama_yajna.jpg",
+  "/deity-art/bilva_sovereign_offerings.jpg",
+  "/deity-art/bilva_trimurti_tree.jpg",
+  "/deity-art/bilva_shivaloka_kailasa.jpg",
+  "/deity-art/bilva_abhisheka_shivaloka.jpg",
 ];
 export const MAHISHASURA_MARDINI_STANZA_PORTRAITS_B64: Record<string, string> = {
   VINDHYA_NANDI: "/deity-art/mardini_vindhya_nandi.jpg",

@@ -12,6 +12,7 @@ import { MANTRAS_PART_3 } from "./mantrasPart3";
 import { MANTRAS_PART_4 } from "./mantrasPart4";
 import { NEW_MANTRAS_PART5 } from "./mantrasPart5New";
 import { PILGRIMAGE_NEW_MANTRAS } from "./mantrasPart6Pilgrimage";
+import { SHANMUKHA_MANTRA_ITEM } from "./shanmukhaStotrasData";
 
 export type DeityCategory =
   | "ganesha"
@@ -220,7 +221,7 @@ const remainingMantrasAfterShift = ALL_BASE_MANTRAS.slice(splitIdx).filter(
 );
 const dailyRoutineFinalTab = baseById.get("daily-morning-to-evening-mantras");
 
-export const INITIAL_MANTRAS: MantraItem[] = [
+const RAW_ORDERED_MANTRAS: MantraItem[] = [
   ...firstSectionMantras,
   ...newThreeStotras,
   ...shiftedSixMantras,
@@ -228,8 +229,23 @@ export const INITIAL_MANTRAS: MantraItem[] = [
   PILGRIMAGE_NEW_MANTRAS["dwipanchashat-shaktipeetha-stotram"],
   PILGRIMAGE_NEW_MANTRAS["chausath-yogini-stotra-temples"],
   NEW_MANTRAS_PART5["japa-mantras"],
-  ...(dailyRoutineFinalTab ? [dailyRoutineFinalTab] : []), // Final Tab (#58)
-].map((item, idx) => ({
+  ...(dailyRoutineFinalTab ? [dailyRoutineFinalTab] : []), // Tab #58
+  SHANMUKHA_MANTRA_ITEM, // Final Tab (#59 — Sri Shanmukha Stotras)
+];
+
+// Place Sri Devi Khadgamala Stotram (#19) immediately after #18 Sri Gayatri Stuti, followed by Shiva Tandava Stotram (#20)
+const khadgamalaIdx = RAW_ORDERED_MANTRAS.findIndex(
+  (m) => m.id === "sri-devi-khadgamala-stotram"
+);
+const tandavaIdx = RAW_ORDERED_MANTRAS.findIndex(
+  (m) => m.id === "shiva-tandava-stotram"
+);
+if (khadgamalaIdx >= 0 && tandavaIdx >= 0 && khadgamalaIdx > tandavaIdx) {
+  const [khadgamalaItem] = RAW_ORDERED_MANTRAS.splice(khadgamalaIdx, 1);
+  RAW_ORDERED_MANTRAS.splice(tandavaIdx, 0, khadgamalaItem);
+}
+
+export const INITIAL_MANTRAS: MantraItem[] = RAW_ORDERED_MANTRAS.map((item, idx) => ({
   ...item,
   orderNumber: item.id === "sankalpa-mantra" ? 0 : idx,
 }));
